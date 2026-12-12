@@ -545,30 +545,46 @@ button, input, textarea, select, label, a,
         .msg-menu-btn.del { color: #E53935; }
         .msg-menu-cancel { border-top: 5px solid #f5f5f5; color: #666; }
 
-        /* 通话界面 */
-        .call-screen { position: fixed; inset: 0; z-index: 2000; background: #000; display: flex; flex-direction: column; align-items: center; transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); transform: translateY(100%); }
-        .call-screen.active { transform: translateY(0); }
-        .call-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(30px) brightness(0.6); z-index: 0; }
-        .call-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding-top: 12vh; }
-                .call-caption-area { position: absolute; bottom: 220px; width: 85%; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; text-align: left; height: 160px; z-index: 15; background: rgba(0,0,0,0.4); padding: 12px 15px; border-radius: 12px; backdrop-filter: blur(4px); }
-
-        .caption-text { font-size: 16px; color: #fff; font-weight: 500; line-height: 1.5; text-shadow: 0 1px 3px rgba(0,0,0,0.8); width: 100%; word-break: break-word; overflow-y: auto; scroll-behavior: smooth; }
-
-        .caption-text.show { opacity: 1; transform: translateY(0); }
-        .caption-speaker { font-size: 13px; color: rgba(255,255,255,0.7); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
-        .call-avatar { width: 110px; height: 110px; border-radius: 50%; margin-bottom: 15px; border: 3px solid rgba(255,255,255,0.15); box-shadow: 0 10px 30px rgba(0,0,0,0.3); object-fit: cover; }
-        .call-name { font-size: 28px; font-weight: 700; color: #fff; margin-bottom: 8px; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
-        .call-status { font-size: 15px; color: rgba(255,255,255,0.7); margin-bottom: 20px; font-weight: 400; }
-        .call-controls { position: absolute; bottom: 50px; width: 100%; display: flex; justify-content: space-evenly; align-items: center; padding: 0 20px; }
-        .call-btn { width: 68px; height: 68px; border-radius: 50%; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(15px); background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.1); transition: 0.2s; cursor: pointer; }
-        .call-btn:active { background: rgba(255,255,255,0.3); transform: scale(0.95); }
-        .call-btn svg { width: 28px; height: 28px; fill: #fff; }
-        .btn-hangup { background: #FF3B30 !important; border: none; width: 72px; height: 72px; box-shadow: 0 8px 20px rgba(255,59,48,0.3); }
-        .call-input-area { position: absolute; bottom: 125px;z-index: 100;width: 85%; display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,0.3); padding: 5px 5px 5px 15px; border-radius: 30px; backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.1); }
-        .call-input { flex: 1; background: transparent; border: none; color: #fff; font-size: 15px; outline: none; }
-        .call-input::placeholder { color: rgba(255,255,255,0.5); }
-        .call-send { width: 36px; height: 36px; border-radius: 50%; background: #07C160; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-        .call-send svg { width: 18px; height: 18px; fill: #fff; margin-left: 2px; }
+/* 语音通话，不打开摄像头。键盘抬起时缩小头像，优先保留字幕和挂断。 */
+#callOverlay[hidden]{display:none!important}
+#callOverlay,#incomingOverlay{--desk:var(--sl-paper,#f7f3f0);--accent:var(--sl-accent,#885565);--ink:var(--sl-ink,#4b3940);--soft:var(--sl-muted,#755e65);--card:var(--sl-surface,#fffbfa);--shade:var(--sl-wash,#eedad8);position:fixed;inset:0;z-index:10080;color:var(--ink);background:radial-gradient(ellipse at 40% 13%,var(--shade),transparent 59%),var(--desk);isolation:isolate}
+#callOverlay .call-content{display:flex;align-items:center;flex-direction:column;gap:clamp(10px,2.3vh,26px);height:100%;margin:auto;max-width:540px;padding:max(38px,env(safe-area-inset-top)) 22px max(26px,env(safe-area-inset-bottom))}
+.call-stamp{letter-spacing:.2em;font-size:11px;font-weight:550;color:var(--soft)}
+.call-profile{text-align:center;min-width:0;max-width:100%;margin:1vh auto 0}
+#callOverlay .call-avatar,#incomingOverlay .incoming-avt{display:block;width:clamp(78px,14vh,125px);height:clamp(78px,14vh,125px);border-radius:50%;object-fit:cover;margin:0 auto 18px;box-shadow:0 0 0 5px var(--card),0 0 0 15px #ffffff32,0 12px 35px #34212318;border:0}
+.call-name,.incoming-name{font-size:24px;font-weight:550;letter-spacing:.07em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:4px auto 7px;max-width:85vw}
+.call-status{font:17px Georgia,serif!important;font-variant-numeric:tabular-nums;letter-spacing:.12em;color:var(--soft)}
+.call-caption-area{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;gap:12px}
+#captionText{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 0 8px;display:flex;flex-direction:column;gap:14px;align-items:flex-start;touch-action:pan-y}
+#captionText .sk-caption{flex-shrink:0;line-height:1.65;max-width:88%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;background:var(--card);padding:10px 15px;border-radius:5px 19px 19px;box-shadow:0 2px 9px #32202108}
+#captionText .sk-caption:first-child{margin-top:auto}
+#captionText .sk-caption.user{align-self:flex-end;color:var(--sl-metext,#543136);background:var(--sl-me,#ecd5d9);border-radius:19px 5px 19px 19px}
+.sk-caption small{display:block;font-size:11px;opacity:.74;margin-bottom:2px}
+#captionSpeaker{font-size:12px;line-height:1.5;min-height:18px;text-align:center;color:var(--soft)}
+#callOverlay button{border:0;cursor:pointer;display:flex;justify-content:center;align-items:center;background:none;color:var(--ink);padding:0}
+#callOverlay button:active{transform:scale(.96)}
+#callOverlay button:disabled{opacity:.35}
+#callOverlay svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.call-input-area{width:100%;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--sl-edge,#e8deda);border-radius:28px;padding:5px 6px 5px 17px}
+.call-input{min-width:0;flex:1;background:none;border:0;line-height:1.5;font-size:16px;color:var(--ink)}
+.call-input::placeholder{color:var(--soft);font-size:14px}
+#callOverlay .call-send{background:var(--accent);color:var(--sl-on,#fff);width:38px;height:38px;border-radius:50%}
+.call-controls{display:flex;width:100%;justify-content:space-evenly;align-items:center;gap:10px}
+#callOverlay .call-btn{flex-direction:column;gap:8px;min-width:72px;line-height:1.4}
+.call-btn small{font-size:12px}
+.call-btn span{width:54px;height:54px;display:grid;place-items:center;background:var(--card);border-radius:50%;box-shadow:0 4px 15px #30213309}
+.call-btn[aria-pressed=true] span{background:var(--accent);color:var(--sl-on,#fff)}
+.call-btn[aria-pressed=true] .off-line{display:none}
+.call-btn.btn-hangup span{background:#c25d66;color:#fff;width:62px;height:62px}
+#incomingOverlay:not(.active){visibility:hidden;pointer-events:none}
+#incomingOverlay .incoming-bg{opacity:.1}#incomingOverlay .incoming-info,#incomingOverlay .incoming-btn{color:var(--ink)}
+#incomingOverlay .incoming-btn:last-child .incoming-circle{background:#658b77!important}
+#incomingOverlay .incoming-btn:first-child .incoming-circle{background:#c25d66!important}
+#callOverlay.sk-short .call-content{gap:8px;padding:12px 16px}
+.sk-short .call-stamp{display:none}.sk-short .call-profile{display:flex;align-items:center;gap:16px;margin:4px 0}
+.sk-short .call-name{font-size:16px;max-width:42vw}#callOverlay.sk-short .call-avatar{height:40px;width:40px;box-shadow:none;margin:0}
+.sk-short .call-btn span{width:42px;height:42px}#callOverlay.sk-short .call-btn{gap:2px}
+@media(max-height:630px){#callOverlay .call-content{gap:8px;padding:12px 16px max(12px,env(safe-area-inset-bottom))}.call-stamp{display:none}.call-profile{display:flex;align-items:center;gap:16px;margin:4px 0}.call-name{font-size:16px;max-width:42vw}#callOverlay .call-avatar{height:40px;width:40px;box-shadow:none;margin:0}.call-btn span,.call-btn.btn-hangup span{width:42px;height:42px}#callOverlay .call-btn{gap:2px}}
 
         /* 来电邀请界面 */
         .incoming-call { position: fixed; inset: 0; z-index: 2500; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 80px 0 60px 0; transform: translateY(100%); transition: transform 0.3s; }
@@ -1237,6 +1253,107 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 */
 @font-face{font-family:LettersTime;src:url('data:font/ttf;base64,AAEAAAAQAQAABAAAR0RFRgFxAXIAAAJMAAAAWEdQT1MHt/AMAAAFtAAAATpHU1VC5ujoIAAABIgAAAEqT1MvMkQhHF4AAAKkAAAAYFNUQVTlMMwRAAABuAAAAERjbWFwAN8BNwAAAfwAAABQZ2FzcAAAABAAAAEUAAAACGdseWa8YZidAAAJYAAAHwxoZWFkKYv+2gAAAYAAAAA2aGhlYQjlBNoAAAFcAAAAJGhtdHhiZwq9AAADiAAAAQBsb2NhC1YD7QAAAwQAAACCbWF4cABQAOkAAAEcAAAAIG5hbWU3Al4MAAAG8AAAAm5wb3N0/58AMgAAATwAAAAgcHJlcGgGjIUAAAEMAAAAB7gB/4WwBI0AAAEAAf//AA8AAQAAAEAA6AAPAAAAAAABAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAA/5wAMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAOc/uEAAASA/5n9UQWtA+gAAAAAAAAAAAAAAAAAAABAAAEAAAAEAEJ47JxhXw889QADA+gAAAAA4YZ+GQAAAADjpT0V/5n+5QWtA6IAAAAGAAIAAAAAAAAAAQABAAgAAgAAABQAAgAAACQAAndnaHQBCwAAaXRhbAEMAAEAFAAEAAMAAQACAQ0AAAAAAAEAAAABAAAAAAEFAfQAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAPAAAAAoACAACAAIAIAAxADkAOv//AAAAIAAwADIAOv//AB0AAP/QAAQAAQAAAAgAAAAAAAAAAQAUAAEAAAAMAAAAAAAAAAIADAABAAEAAQAHAAcAAQAKAAoAAQARABEAAQAUABUAAQAcABwAAQAfAB8AAQAlACUAAQAoACoAAQAwADAAAQAzADQAAQA6ADoAAQAEAhoB9AAFAAACigJYAAAASwKKAlgAAAFeADIA6AAAAAAAAAAAAAAAAKEAAv8AAeB7AAAAKAAAAABOT05FAMAAIAA6A5z+4QAABEkBGyAAAZcAAAAAAYICcQAAACAAAwAAAGIAkADbAS0BYgGhAd8CFQJsAqwC3QMPA08DmwPdBC8EcQSlBPoFOgVyBaMF2AYYBmQGpgb4BzoHbgfDCAMIMQh8CM4JAwlCCYAJtgoNCk0KhQqwCuALHQtjC5wL5wwgDFkMogzbDQcNOA12Db0N9w5DDn0Otw8ADzoPOg9gD4YAAAH1AF4B3QAgAZIAIQGHAB4BxQAUAZkAOAHRACwBrQATAekALAHRACAB9QAsAYcAMgG+ABoBswAjAdcADAG/AC8B7AA6Aa0AFgHsACwB6QAsAUwALgHrACcB6wBRAesANwHrAEwB6wAmAesARgHrADoB6wBFAesALAHrADQB6wAnAesAWQHrAGQB6wArAesAaAHrAD4B6wA2AesAKAHrADMB6wB+ASkAGAEGABwA+wAbAPsAFQEKABAA/wAfARQAHgDyABgBFAAcAR4AHwEpABgBBgAcAPsAGwD7ABUBCgAQAP8AHwEUAB4A8gAYARQAHAEeAB8A6gAAAMgANADPADcAAQAAAAoAMABiAANERkxUABRjeXJsABRsYXRuABQABAAAAAD//wAEAAAAAQACAAMABGRub20ALGxudW0AJm51bXIAIHRudW0AGgAAAAEAAwAAAAEAAAAAAAEAAgAAAAEAAQAEAJYAdABSAAoAAQAAAAEACAACADAAFQAfACAAIQAiACMAJAAlACYAJwAVABYAFwAYABkAGgAbABwAHQAeACgAPwACAAIAAQAUAAAAPgA+ABQAAQAAAAEACAACAF4ACgAKAAwADQAOAA8AEAARABIAEwALAAEAAAABAAgAAgA8AAoAKQArACwALQAuAC8AMAAxADIAKgABAAAAAQAIAAIAGgAKADMANQA2ADcAOAA5ADoAOwA8ADQAAgACAAEACQAAABQAFAAJAAAAAQAAAAoAMABAAARERkxUABpjeXJsABpncmVrABpsYXRuABoABAAAAAD//wABAAAAAWtlcm4ACAAAAAIAAQAAAAIApgAGAAIACAABAAgAAgBAAAQAAAB8AE4ABAAGAAAAAAAAAAAAAAAAAAAAAAAAAAD/2QAAAAAAAAAA//YAAAAAAAAAAAAAAAAAAAAAAAEABQABAAQABwARABMAAgAHAAEAAQACAAMAAwADAAQABAAEAAUABQADAAcABwADAC0ALQAFAD4APwABAAIABAAEAAQAAgAHAAcAAQARABEAAQATABMAAwACAAgAAQAIAAIAGgAEAAAASAAgAAEABQAAAAAAAAAAAAAAAQABAAEAAgAGAAEAAQACAAMAAwADAAQABAAEAAUABQADAAcABwADAD4APwABAAIAAAAAAAAADACWAAMAAQQJAAAApAE0AAMAAQQJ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') format('truetype');font-weight:500;font-display:swap}
     </style>
+<style id="sk-card-base">
+.sk-packet{--piece-ink:var(--sk-packet-ink);--piece-bg:var(--sk-packet-bg);--piece-r:var(--sk-packet-radius);}
+.sk-transfer{--piece-ink:var(--sk-transfer-ink);--piece-bg:var(--sk-transfer-bg);--piece-r:var(--sk-transfer-radius);}
+.sk-voice{--piece-ink:var(--sk-voice-ink);--piece-bg:var(--sk-voice-bg);--piece-r:var(--sk-voice-radius);}
+.sk-gift{--piece-ink:var(--sk-gift-ink);--piece-bg:var(--sk-gift-bg);--piece-r:var(--sk-gift-radius);}
+.sk-music{--piece-ink:var(--sk-music-ink);--piece-bg:var(--sk-music-bg);--piece-r:var(--sk-music-radius);}
+.sk-story{--piece-ink:var(--sk-story-ink);--piece-bg:var(--sk-story-bg);--piece-r:var(--sk-story-radius);}
+.sk-call{--piece-ink:var(--sk-call-ink);--piece-bg:var(--sk-call-bg);--piece-r:var(--sk-call-radius);}
+/* 聊天小卡：使用低优先级的卡片变量，允许局部 CSS 单独覆盖。 */
+#tsPanel-cards{--cp-ink:var(--sl-ink,#44343c);--cp-muted:var(--sl-muted,#77636d);--cp-paper:var(--sl-paper,#f7f4f3);--cp-accent:var(--sl-accent,#8d4e62);--cp-surface:var(--sl-surface,#fff);--cp-edge:var(--sl-edge,#e7dcdf)}
+#tsPanel-cards .sk-studio{color:var(--cp-ink);background:var(--cp-surface);padding:17px;flex-shrink:0}
+.sk-studio .sk-heading,.sk-studio label,.sk-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sk-heading strong{font-size:18px;font-weight:600;letter-spacing:.07em}
+.sk-studio p,#skCardHint{color:var(--cp-muted);font-size:12px;line-height:1.7;margin:8px 0 13px}
+.sk-studio summary{cursor:pointer;font-size:15px;font-weight:550}
+.sk-studio button{border:0;font-size:13px;cursor:pointer;padding:9px 12px;border-radius:20px;color:var(--cp-accent);background:var(--cp-paper)}
+.sk-selectors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.sk-selectors button{padding:9px 0;display:flex;align-items:center;justify-content:center;gap:5px;flex-direction:column;border-radius:15px;font-size:12px;min-height:61px}
+.sk-selectors svg{width:20px;height:20px}
+.sk-current{font-size:12px;letter-spacing:.08em;color:var(--cp-muted)}
+#skCardReset{background:transparent;border:1px dashed var(--cp-edge);font-size:11px;white-space:nowrap}
+#appView .ts-page .ts-tabs{overflow-x:auto;touch-action:pan-x}
+#appView .ts-page .ts-tab{padding:8px 11px;font-size:12px}
+@media(max-width:360px){#appView .ts-page .ts-tab{padding:8px 9px}#tsPanel-cards .sk-studio{padding:13px}}
+.sk-studio button[aria-pressed=true],.sk-studio #skSaveCss{background:var(--cp-accent);color:var(--sl-on,#fff)}
+#skCardPreview{display:grid;place-items:center;min-height:150px;padding:20px 8px;overflow:hidden;background:radial-gradient(var(--cp-edge) .8px,transparent .9px) 1px 1px / 11px 11px,var(--cp-paper);border-radius:18px;margin:16px auto 6px;pointer-events:none;white-space:normal}
+.sk-studio label{min-height:47px;font-size:14px;border-bottom:1px solid var(--cp-edge)}
+.sk-studio input[type=color]{appearance:none;border:1px solid var(--cp-edge);border-radius:12px;width:49px;height:31px;background:transparent;padding:3px;cursor:pointer}
+.sk-studio input[type=color]::-webkit-color-swatch-wrapper{padding:0}.sk-studio input[type=color]::-webkit-color-swatch{border-radius:8px;border:0}
+.sk-studio input[type=range]{accent-color:var(--cp-accent);min-width:0;flex:1}
+.sk-studio output{width:44px;text-align:right;color:var(--cp-muted);font-size:13px}
+#skCardCSS{font:13px/1.7 monospace!important;width:100%;resize:vertical;background:var(--cp-paper);color:var(--cp-ink);border-radius:14px;border:1px solid var(--cp-edge);padding:13px;min-height:125px;margin-bottom:10px}
+#skCardHint,#skCssHint{margin-bottom:0}
+.sk-studio .sk-actions button{flex:1}
+#appView #chatBox .msg-bubble.sk-wrap{width:fit-content!important;min-width:0!important;max-width:100%!important;height:auto!important;display:block!important;overflow:visible!important;box-shadow:none!important;border:none!important;padding:0!important;background:transparent!important;white-space:normal!important}
+#appView #chatBox .sk-wrap:before,#appView #chatBox .sk-wrap:after{display:none!important}
+.sk-piece svg{width:23px;height:23px}
+:is(#chatBox,#skCardPreview) .sk-piece{box-sizing:border-box!important;position:relative;background:var(--piece-bg)!important;color:var(--piece-ink)!important;border-radius:var(--piece-r)!important;width:min(232px,64vw)!important;min-width:0!important;max-width:100%!important;border:1px solid #846e711a!important;box-shadow:0 3px 10px #422b380a!important;overflow:hidden;line-height:1.45;overflow-wrap:anywhere;white-space:normal}
+.sk-piece .sk-top{display:flex;align-items:center;gap:12px;padding:15px}
+.sk-piece .sk-top>i{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:14px;background:#ffffff21;border:1px solid currentColor}
+.sk-top>div{min-width:0}.sk-piece .sk-title{display:block;font-size:16px;font-weight:600;letter-spacing:.04em;line-height:1.42}
+.sk-piece .sk-sub{display:block;font-size:12px;opacity:.83;margin:3px 0 0}
+.sk-piece .sk-foot{display:flex;align-items:center;justify-content:space-between;border-top:1px dashed currentColor;padding:7px 15px;font-size:11px;opacity:.86;letter-spacing:.06em}
+.sk-piece.sk-transfer .sk-title{font-size:19px;font-variant-numeric:tabular-nums}
+.sk-piece.is-done .sk-top{opacity:.73}
+:is(#chatBox,#skCardPreview) .sk-gift{margin:0!important;gap:11px!important;padding:14px!important}
+:is(#chatBox,#skCardPreview) .sk-gift div,:is(#chatBox,#skCardPreview) .sk-gift *::before{color:inherit!important}
+:is(#chatBox,#skCardPreview) .sk-gift>div:first-child{background:#9a818022!important;border-radius:13px;display:grid!important;place-items:center;width:42px!important;height:42px!important;flex:none!important;font-size:22px!important}
+:is(#chatBox,#skCardPreview) .sk-music>div,:is(#chatBox,#skCardPreview) .sk-story>div{background:transparent!important;color:inherit!important}
+:is(#chatBox,#skCardPreview) .sk-music>div:first-child{padding:13px;display:flex;gap:4px;align-items:center}
+.sk-music>div:first-child>div:first-child{background-color:#90717933;display:grid;place-items:center;border-radius:12px;width:42px;height:42px;margin-right:10px}
+:is(#chatBox,#skCardPreview) .sk-music>div:first-child>div:last-child div{color:inherit!important;font-size:14px}
+:is(#chatBox,#skCardPreview) .sk-music>div:first-child>div:last-child div+div{font-size:12px;opacity:.8}
+:is(#chatBox,#skCardPreview) .sk-music>div:last-child{padding:6px 13px;font-size:11px;border-top:1px dashed currentColor!important;opacity:.8}
+:is(#chatBox,#skCardPreview) .sk-story .card-btn{background:#927f8a20!important;color:inherit!important}
+:is(#chatBox,#skCardPreview) .sk-story svg{stroke:currentColor!important}
+:is(#chatBox,#skCardPreview) .sk-call{display:block;margin:0 auto;font-size:13px}
+.sk-call .sk-top{padding:10px 13px}.sk-call .sk-title{font-size:14px}.sk-call .sk-top>i{width:34px;height:34px;border:0;background:#9a81801f}
+/* 波形可点停，文字控制不依赖音频 */
+:is(#chatBox,#skCardPreview) .sk-voice{width:fit-content!important;max-width:min(100%,64vw)!important;padding:4px 8px 4px 9px!important;min-height:44px}
+.sk-voice .sk-vline,.sk-voice button,.sk-bars{display:flex;align-items:center;gap:7px;min-width:0}
+.sk-voice .sk-vline{justify-content:space-between}
+.sk-voice button{color:inherit;border:0;background:transparent;cursor:pointer;padding:0!important;min-height:36px}
+.sk-voice .sk-play{font-size:14px;padding:0 3px!important}
+.sk-voice .sk-play svg{width:17px;flex:none}
+.sk-voice .sk-play b{font-weight:550;font-variant-numeric:tabular-nums}
+.sk-triangle{display:block;height:14px;width:11px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%);flex:none}
+.sk-play[aria-pressed=true] .sk-triangle{clip-path:polygon(0 0,38% 0,38% 100%,62% 100%,62% 0,100% 0,100% 100%,0 100%)}
+.sk-bars{gap:2px;height:24px;overflow:hidden;max-width:25vw}
+.sk-bars i{border-radius:5px;width:2px;flex:none;background:currentColor;opacity:.82}
+@media(prefers-reduced-motion:no-preference){.sk-play[aria-pressed=true] .sk-bars i{animation:sk-beat .48s ease-in-out infinite alternate}@keyframes sk-beat{from{transform:scaleY(.33)}to{transform:scaleY(1)}}}
+.sk-voice .sk-subtitle{justify-content:center;font-size:13px;min-width:31px;position:relative;isolation:isolate}
+.sk-subtitle::before{content:'';position:absolute;inset:4px 1px;background:currentColor;opacity:.10;border-radius:10px;z-index:-1}
+.sk-subtitle[aria-expanded=true]::before{opacity:.2}
+.sk-voice .vt:not([hidden]){display:block!important;font-size:14px;line-height:1.65;white-space:pre-wrap;color:inherit!important;overflow-wrap:anywhere;margin:3px 0 0;padding:8px 4px;border-top:1px dashed currentColor}
+.sk-voice .vt[hidden]{display:none!important}.sk-voice .vt small{display:block;opacity:.8;margin-top:6px}
+#chatBox .sk-wrap:has(.sk-voice) {cursor:pointer}
+#chatBox .sk-call-record{border:0;cursor:pointer;padding:0;background:transparent;display:block;margin:8px auto;max-width:100%}
+#chatBox .sk-call-record .sk-call{text-align:left}
+#chatBox .sk-wrap .sk-voice:after{display:none}
+/* 剧场顶栏 */
+#appView>.wx-header.sk-scene-head{position:absolute;inset:0 0 auto;z-index:100;padding:0!important;display:block;background:transparent!important;border:none!important}
+#appView>.sk-scene-head>.sk-scene-inner{padding:max(16px,env(safe-area-inset-top)) 16px 13px;background:var(--sl-nav,#fffaf3);border-bottom:1px solid var(--sl-edge,#ede5de);color:var(--sl-ink,#593f37);width:100%;display:flex;flex-direction:column;align-items:center;gap:4px}
+.sk-scene-title{display:grid;align-items:center;grid-template-columns:42px minmax(0,1fr) 42px;width:100%;text-align:center;font-size:16px;font-weight:600;letter-spacing:.12em}
+.sk-scene-head button{cursor:pointer;background:transparent;border:0;display:flex;align-items:center;justify-content:center;color:var(--sl-accent,#825749)}
+.sk-scene-head button svg{stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke-width:1.7;width:20px;height:20px;flex-shrink:0}
+.sk-scene-title button{height:42px;width:42px;border-radius:50%;padding:0}
+.sk-scene-title .sk-adjust{background:var(--sl-card,#f7eee6);border:1px solid var(--sl-edge,#eee3dc)}
+.sk-scene-title .sk-adjust:active{transform:scale(.94)}
+.sk-scene-info{gap:9px;max-width:100%;padding:4px 11px 5px;font-size:12px;letter-spacing:.03em;min-width:0}
+.sk-scene-info .sk-place{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:51vw}
+.sk-scene-info .sk-writing{flex-shrink:0}
+.sk-scene-info i{height:11px;width:1px;background:currentColor;opacity:.4}
+.sk-scene-head .sk-scene-info svg{width:14px;height:14px}
+#sceneManagerModal .modal-sheet,#styleEditorModal .modal-sheet{background:var(--sl-paper,#f7f3ee)!important;color:var(--sl-ink,#473932)!important;border-radius:24px 24px 0 0!important}
+#sceneManagerModal .modal-sheet>div:first-child,#sceneManagerModal .modal-sheet>div+div>div:first-child,#sceneManagerModal #styleListArea>div,#styleEditorModal .modal-sheet>div:first-child{background:var(--sl-surface,#fff)!important;border-color:var(--sl-edge,#e7dbce)!important;box-shadow:none!important}
+#sceneManagerModal .modal-sheet div[style*='color:#333'],#sceneManagerModal .modal-sheet button,#styleEditorModal .modal-sheet button{color:var(--sl-accent,#825749)!important}
+#sceneManagerModal button[onclick*='editStyleBook'],#scenePlaceInput{background:var(--sl-card,#f5efe8)!important;color:var(--sl-ink,#473932)!important;border-color:transparent!important}
+#sceneManagerModal .style-check{accent-color:var(--sl-accent,#825749)!important}
+#sceneManagerModal #styleListArea div[style*='color:#ccc']{color:var(--sl-muted,#745c55)!important;border-radius:14px}
+</style>
 </head>
 
 <body>
@@ -1618,30 +1735,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
     </div>
 
-    <!-- 通话界面 (New UI with Caption) -->
-    <div class="call-screen" id="callOverlay">
-        <div class="call-bg" id="callBg"></div>
+    <!-- 单人语音。只在按下麦克风后启动浏览器语音识别。 -->
+    <div id="callOverlay" class="call-screen" role="dialog" aria-modal="true" aria-label="语音通话" hidden>
         <div class="call-content">
-            <img class="call-avatar" id="callAvt" src="">
-            <div class="call-name" id="callName">Name</div>
-            <div class="call-status" id="callTimer">正在连接...</div>
-            
-            <!-- 实时字幕显示区域 -->
+            <div class="call-stamp">VOICE　/　语音通话</div>
+            <div class="call-profile">
+                <img id="callAvt" class="call-avatar" alt="" onerror="this.onerror=null;this.src=LetterFaces.get('', 'friend')">
+                <div class="call-name" id="callName"></div>
+                <time class="call-status" id="callTimer">00:00</time>
+            </div>
             <div class="call-caption-area">
-                <div class="caption-speaker" id="captionSpeaker"></div>
-                <div class="caption-text" id="captionText"></div>
+                <div class="caption-text" id="captionText" role="log" aria-label="本次通话字幕" aria-live="polite"></div>
+                <div id="captionSpeaker" role="status"></div>
             </div>
-
-            <div class="call-input-area">
-                <input class="call-input" id="callInput" placeholder="输入文字，直接对话..." onkeydown="if(event.key==='Enter')sendCallMsg()">
-                <div class="call-send" onclick="sendCallMsg()"><svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></div>
-            </div>
-
+            <form class="call-input-area" onsubmit="event.preventDefault();window.sendCallMsg()">
+                <input id="callInput" class="call-input" autocomplete="off" placeholder="输入文字，或开启麦克风" aria-label="通话输入" enterkeyhint="send" onkeydown="if(event.isComposing && event.key==='Enter')event.preventDefault()">
+                <button class="call-send" id="callSendBtn" type="submit" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+            </form>
             <div class="call-controls">
-                <div class="call-btn"><svg viewBox="0 0 24 24"><path d="M19 11h-1.7c0 5.8-4.7 10.5-10.5 10.5h-2c-1.4 0-2.5-1.1-2.5-2.5v-14c0-1.4 1.1-2.5 2.5-2.5h2c5.8 0 10.5 4.7 10.5 10.5h1.7c0-6.7-5.5-12.2-12.2-12.2h-2C2.7 0.8 1 2.5 1 4.5v14c0 2 1.7 3.7 3.8 3.7h2c6.7 0 12.2-5.5 12.2-12.2zM7 9h2v6H7V9zm4 0h2v6h-2V9z"/></svg></div>
-                                <div class="call-btn btn-hangup" onclick="endCall()"><svg viewBox="0 0 24 24" style="width:36px;height:36px;fill:white;"><path d="M21.3 9.4c-2.3-2.3-5.5-3.8-9.3-3.8s-7 1.5-9.3 3.8c-.4.4-.4 1.1 0 1.5l2.4 2.4c.4.4 1 .4 1.4 0 1.2-1.2 2.8-1.9 4.5-2.2v-3h2v3c1.7.3 3.3 1 4.5 2.2.4.4 1 .4 1.4 0l2.4-2.4c.4-.4.4-1.1 0-1.5z"/></svg></div>
-
-                <div class="call-btn"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></div>
+                <button type="button" class="call-btn" id="toggleMicBtn" aria-pressed="false" onclick="window.toggleCallMic()">
+                    <span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/><path class="off-line" d="M3 3l18 18"/></svg></span><small>开麦</small>
+                </button>
+                <button type="button" class="call-btn btn-hangup" onclick="window.endCall()"><span><svg viewBox="0 0 24 24"><path d="M2 15v-3q10-9 20 0v3q0 1-1 1l-4-1q-1 0-1-1v-2q-4-2-8 0v2q0 1-1 1l-4 1q-1 0-1-1Z"/></svg></span><small>挂断</small></button>
+                <button type="button" class="call-btn" id="callReadBtn" aria-pressed="false" onclick="window.toggleCallRead()">
+                    <span><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/><path class="off-line" d="M3 3l18 18"/></svg></span><small>朗读</small>
+                </button>
             </div>
         </div>
     </div>
@@ -2656,7 +2774,500 @@ let apiPresets = PandaStore.get('panda_api_presets', []);
             hints.push({msg: s.history[s.history.length - 1], text});
             chatHints.set(s, hints);
         }
-        let callTimerInt = null, callSeconds = 0;
+// 美化 > 卡片：预览和聊天使用相同的标记、颜色变量和圆角。
+const CardStudio = (() => {
+    const types = {packet:'群红包',transfer:'转账',voice:'语音',gift:'礼物',music:'音乐',story:'互动',call:'通话'};
+    const glyph = {
+        packet:'M4 4h16v16H4z M4 7q8 8 16 0 M12 10v4m-2-2h4',
+        transfer:'M3 8h17l-4-4M21 16H4l4 4',
+        call:'M8 3H4q-3 2 1 10 4 7 13 8l3-1v-5l-5-1-2 2q-5-2-6-6l2-2Z',
+        gift:'M3 8h18v4H3z M5 12v9h14v-9M12 8v13M12 8C0 7 6-3 12 8C18-3 24 7 12 8',
+        music:'M9 18V5l11-2v13M9 9l11-2M9 18a3 3 0 1 1-3-3h3M20 16a3 3 0 1 1-3-3h3',
+        story:'M12 5Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 0v15',
+        voice:'M5 12h.1M8 8v8M12 4v16M16 8v8M20 11v2'
+    };
+    const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="${glyph[k]}"/></svg>`;
+    const settings=()=>window.themeSettings?.cardKit || {};
+    const validColor=v=>/^#[a-f0-9]{6}$/i.test(v||'');
+    function palette(k,entry) {
+        const read=(name, fallback)=>document.documentElement.style.getPropertyValue('--sl-'+name).trim()||fallback;
+        const bg=validColor(entry?.bg)?entry.bg : k==='packet'?read('accent','#975367'):k==='transfer'?read('me','#f1d9dd'):read('surface','#fffaf6');
+        const [r,g,b]=bg.slice(1).match(/../g).map(s=>parseInt(s,16));
+        const ink=validColor(entry?.ink)?entry.ink:validColor(entry?.bg)? (r*.299+g*.587+b*.114>148?'#2e2b30':'#ffffff'):
+            k==='packet'?read('on','#ffffff'):k==='transfer'?read('metext','#64394a'):read('ink','#4b383e');
+        const radius=Number.isFinite(entry?.radius)?Math.max(0,Math.min(32,entry.radius)):18;
+        return {bg,ink,radius};
+    }
+    // 仅编译 .sk-xxx 开头的卡片选择器，忽略全局规则和外部资源。
+    function compile(css) {
+        if(!css.trim()) return '';
+        css=css.replace(/\/\*[\s\S]*?\*\//g,'').trim();
+        if(/[@<>\\]|(?:url|image-set)\s*\(/i.test(css)) throw Error('仅支持本地卡片样式，请移除外部资源或 @ 规则');
+        let result='';
+        while(css){
+            const m=css.match(/^([^{}]+)\{([^{}]+)\}/);
+            if(!m) throw Error('请检查 CSS 的选择器和花括号');
+            const sels=m[1].split(',').map(x=>x.trim());
+            if(!sels.every(x=>/^\.sk-(packet|transfer|voice|gift|music|story|call)(?:\.[\w-]+)*(?:\s+\.[\w-]+)*$/.test(x))) throw Error('请使用下方示例中的卡片类名');
+            const style=document.createElement('div').style;
+            style.cssText=m[2];
+            const rules=Array.from(style).map(k=>`${k}:${style.getPropertyValue(k)} !important;`).join('');
+            if(!rules) throw Error('没有可以应用的样式');
+            result+=sels.map(x=>'#appView #chatBox '+x+', #appView #skCardPreview '+x).join(',')+'{'+rules+'}\n';
+            css=css.slice(m[0].length).trim();
+        }
+        return result;
+    }
+    function apply() {
+        const kit=settings();
+        for(const k of Object.keys(types)) {
+            const custom=kit[k];
+            const p=palette(k,custom);
+            for(const [name,value] of Object.entries(p)){
+                document.documentElement.style.setProperty('--sk-'+k+'-'+name,name==='radius'?value+'px':value);
+            }
+        }
+        let style=document.getElementById('sk-card-overrides');
+        if(!style) {style=document.createElement('style');style.id='sk-card-overrides';document.head.appendChild(style);}
+        try { style.textContent=compile(kit.css||''); } catch {style.textContent='';}
+    }
+    function money(k,main,sub,foot,action,received=false) {
+        return `<div class="sk-piece sk-${k}${received?' is-done':''}"><div class="sk-top"><i>${icon(k)}</i><div><strong class="sk-title">${escapeHtml(main)}</strong><small class="sk-sub">${escapeHtml(sub)}</small></div></div><div class="sk-foot"><span>${escapeHtml(foot)}</span><span>${escapeHtml(action)}</span></div></div>`;
+    }
+    function packet(m) {
+        const got=m.grabbedBy?.includes(window.mySettings?.name||'我');
+        const empty=Array.isArray(m.splits)&&!m.splits.length;
+        return money('packet',m.title||'恭喜发财',m.rpType==='lucky'?'拼手气红包':'专属红包','微信红包',got?'已领取':empty?'已领完':'打开  ›',got||empty);
+    }
+    function openPacket(el) {
+        if (document.body.classList.contains('is-select-mode') || !el.isConnected) return;
+        const mid=el.closest('.msg-row')?.dataset.mid;
+        const msg=mid && ChatLog.active()?.history.find(m=>m.logId===mid && m.type==='group_rp');
+        if(msg?.id != null) window.openGroupRpDetail(msg.id);
+    }
+    function amount(m) {
+        if (m.type==='redpacket') return Number(m.content);
+        if (m.type!=='text') return NaN;
+        return Number(String(m.content).match(/[【\[]微信转账\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*[】\]]/)?.[1]);
+    }
+    function transfer(m) {
+        const v=amount(m);
+        if (!Number.isFinite(v) || v<=0) return money('transfer','转账信息','金额无效','微信转账','无法领取',true);
+        const state=m.isRefunded?'已退还':m.isReceived?'已领取':m.side==='me'?'待对方领取':'待领取';
+        return money('transfer', Number.isFinite(v)?'¥ '+v.toFixed(2):'金额未知',state,'微信转账',m.isRefunded?'已退回':m.isReceived?'已收款':m.side==='me'?'已转出':'收下  ›',m.isReceived||m.isRefunded);
+    }
+    function voice(m,trans,preview=false) {
+        const sec=Math.max(1,Math.min(60,parseInt(m.text)||3));
+        const bars=Array.from({length:Math.min(28,7+sec)},(_,i)=>`<i style="height:${[6,11,18,10,7,13,21,15,8,6,16][i%11]}px;animation-delay:${i%5*.08}s"></i>`).join('');
+        const audio=m.audio||preview;
+        const label=audio?'播放语音':'查看语音文字';
+        return `<div class="sk-piece sk-voice voice-container"><div class="sk-vline"><button type="button" class="sk-play" aria-label="${label}" aria-pressed="false" onclick="event.stopPropagation();CardStudio.play(this)">${audio?'<span class="sk-triangle"></span>':icon('voice')}<span class="sk-bars" aria-hidden="true">${bars}</span><b>${sec}″</b></button><button type="button" class="sk-subtitle" aria-label="展开或收起语音文字" aria-expanded="false" onclick="event.stopPropagation();CardStudio.transcript(this)">文</button></div><div class="vt" hidden>${m.voiceUnavailable?'<small>语音合成失败，已保留文字</small>':''}${escapeHtml(m.content||'暂无文字')}${trans?`<small>${escapeHtml(trans)}</small>`:''}</div></div>`;
+    }
+    function transcript(btn,force=false) {
+        const el=btn.closest('.sk-voice');
+        const text=el.querySelector('.vt');
+        text.hidden=force?false:!text.hidden;
+        el.querySelector('.sk-subtitle').setAttribute('aria-expanded',String(!text.hidden));
+    }
+    function play(btn) {
+        const row=btn.closest('.msg-row');
+        const s=ChatLog.active();
+        if (!row || !s) return;
+        const m=s.history.find(x=>x.logId===row.dataset.mid);
+        if (!m?.audio) return transcript(btn);
+        window.playAIVoice(btn,null,m.audio);
+    }
+    function brief(k, title, subtitle) {
+        return `<div class="sk-piece sk-${k}"><div class="sk-top"><i>${icon(k)}</i><div><strong class="sk-title">${escapeHtml(title)}</strong><small class="sk-sub">${escapeHtml(subtitle)}</small></div></div></div>`;
+    }
+    function sample(k) {
+        if(k==='packet')return packet({title:'给你一份小幸运',rpType:'lucky'});
+        if(k==='transfer')return transfer({type:'redpacket',content:'52.00'});
+        if(k==='voice')return voice({text:'9',content:'今天的晚霞好漂亮。'},'',true);
+        if(k==='gift')return `<div class="gift-msg-card sk-piece sk-gift"><div class="gift-msg-icon">${icon(k)}</div><div class="gift-msg-info"><div class="gift-msg-name">一束郁金香</div><div class="gift-msg-desc">送给你的小礼物</div></div></div>`;
+        if(k==='call')return brief(k,'语音通话','通话时长 02:36');
+        if(k==='music')return `<div class="interactive-card sk-piece sk-music"><div><div>${icon(k)}</div><div><div>Moon River</div><div>夜间电台</div></div></div><div>音乐分享</div></div>`;
+        return window.renderCardHtml(JSON.stringify({title:'深夜书店',content:'雨停之前，再听一个故事吗？',options:['好呀']}));
+    }
+    function panel() {
+        return `<div class="ts-panel" id="tsPanel-cards"><div class="sk-studio ts-card">
+            <div class="sk-heading"><strong>聊天小卡</strong><span class="sk-current" aria-live="polite"></span></div>
+            <p>选一种卡片调色。只修改这一种，自动保存。</p>
+            <div class="sk-selectors">${Object.entries(types).map(([k,name])=>`<button type="button" data-kind="${k}">${icon(k)}${name}</button>`).join('')}<button type="button" id="skCardReset" title="恢复此类卡片的主题色和圆角"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>跟随主题</button></div>
+            <div id="skCardPreview" inert></div>
+            <label>背景色<input id="skBg" type="color"></label><label>文字色<input id="skInk" type="color"></label>
+            <label>圆角<input id="skRound" type="range" min="0" max="32"><output id="skRadius"></output></label>
+            <div id="skCardHint" role="status"></div>
+        </div><details class="sk-studio ts-card"><summary>卡片 CSS · 进阶</summary>
+            <p>可用 .sk-packet、.sk-transfer、.sk-voice、.sk-gift、.sk-music、.sk-story、.sk-call。支持卡片类名及其内部类，不支持外链。CSS 优先于上方调色。</p>
+            <textarea id="skCardCSS" aria-label="卡片 CSS" spellcheck="false" placeholder=".sk-transfer { border-radius: 12px; }"></textarea>
+            <div class="sk-actions"><button id="skExample" type="button">插入当前示例</button><button id="skSaveCss" type="button">保存 CSS</button></div>
+            <p id="skCssHint" role="status">清空后保存，可恢复可视化配色。</p>
+        </details></div>`;
+    }
+    function mount() {
+        const root=document.getElementById('tsPanel-cards');
+        if(!root)return;
+        const get=id=>root.querySelector('#'+id);
+        let selected='packet';
+        const bg=get('skBg'), ink=get('skInk'), range=get('skRound'), code=get('skCardCSS');
+        code.value=settings().css||'';
+        function save(next) {
+            window.themeSettings.cardKit=next;
+            localStorage.setItem('panda_theme_settings',JSON.stringify(window.themeSettings));
+            apply();
+        }
+        function update(k) {
+            selected=k;
+            root.querySelector('.sk-current').textContent=types[k];
+            root.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(k===b.dataset.kind)));
+            const p=palette(k,settings()[k]);
+            bg.value=p.bg;ink.value=p.ink;range.value=p.radius;
+            get('skRadius').textContent=p.radius+' px';
+            get('skCardHint').textContent=types[k]+(settings()[k]?' · 已自定义':' · 跟随当前主题');
+            get('skCardPreview').innerHTML=sample(k);
+        }
+        root.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>update(b.dataset.kind));
+        for (const [input,key] of [[bg,'bg'],[ink,'ink'],[range,'radius']]) {
+            input.oninput=()=>{
+                const item={...settings()[selected],[key]:key==='radius'?Number(input.value):input.value};
+                const p=palette(selected,item);
+                ink.value=p.ink;
+                get('skRadius').textContent=p.radius+' px';
+                get('skCardHint').textContent=types[selected]+' · 已自定义';
+                save({...settings(),[selected]:item});
+            };
+        }
+        get('skCardReset').onclick=()=>{
+            const next={...settings()};delete next[selected];save(next);update(selected);
+        };
+        get('skExample').onclick=()=>{
+            code.value+=(code.value.trim()?'\n':'')+`.sk-${selected} {\n  border-radius: 14px;\n  box-shadow: 0 4px 14px #64423418;\n}`;
+        };
+        get('skSaveCss').onclick=()=>{
+            try {
+                const css=code.value.trim();compile(css);
+                save({...settings(),css});get('skCssHint').textContent=css?'已保存，可在上方预览':'已移除卡片 CSS';
+            } catch(e) {get('skCssHint').textContent=e.message;}
+        };
+        update(selected);
+    }
+    return {apply,panel,mount,transfer,amount,packet,openPacket,voice,transcript,play,brief};
+})();
+
+// 每通电话独立持有收音、字幕、朗读和请求。挂断时先让旧回调失效。
+const VoiceLine = (() => {
+    const byId = id => document.getElementById(id);
+    let live = null, incoming = null;
+    const active = c => !!c && live === c && c.scope.valid() && ChatLog.active() === c.s;
+    function status(c, text) {
+        if (active(c)) byId('captionSpeaker').textContent = text;
+    }
+    function line(c, role, text) {
+        if (!active(c)) return;
+        const box = byId('captionText'), el = document.createElement('div');
+        el.className = 'sk-caption ' + role;
+        const who = document.createElement('small');
+        who.textContent = role==='user' ? c.me : c.s.name;
+        el.append(who, document.createTextNode(text));
+        box.append(el);
+        box.scrollTop = box.scrollHeight;
+        c.turns.push({role,content:text,at:Date.now()});
+    }
+    function duration(c) {
+        const n = Math.floor(Math.max(0, Date.now()-c.since)/1000);
+        return [Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');
+    }
+    function controls(c) {
+        for (const [id,on,label] of [['toggleMicBtn',!!c.rec,c.rec?'关麦':'开麦'],['callReadBtn',c.read,c.read?'关闭朗读':'开启朗读']]) {
+            const btn=byId(id);
+            btn.setAttribute('aria-pressed',String(on));
+            btn.querySelector('small').textContent=label;
+        }
+    }
+    // 安卓软键盘通常只会改变 visualViewport 的高度。
+    function fitViewport() {
+        const v=window.visualViewport;
+        if (!live || !v) return;
+        const el=byId('callOverlay');
+        el.style.top=v.offsetTop+'px';
+        el.style.height=v.height+'px';
+        el.classList.toggle('sk-short',v.height<=630);
+        const captions=byId('captionText');
+        captions.scrollTop=captions.scrollHeight;
+    }
+    function start(s = ChatLog.active(), accepted=false) {
+        if (live || incoming || !s || s.type==='group' || ChatLog.active()!==s) return;
+        const tts = JSON.parse(localStorage.getItem('panda_tts_settings') || '{}');
+        const persona = window.getPersonaOf(s) || window.getActiveIdentity();
+        const c=live={s, me:persona?.name||'我', desc:persona?.desc||'', scope:ChatLog.capture(s,'call'),
+            prior:ChatLog.view(), since:Date.now(), turns:[], read:!!tts.toggle, speechIndex:0, accepted};
+        window.stopChatVoice?.();
+        byId('funcPanel')?.classList.remove('show');
+        ChatLog.leaveSelection();
+        currentMode=window.currentMode='call';
+        byId('callName').textContent=s.name;
+        byId('callAvt').src=LetterFaces.avatar(s);
+        byId('captionText').replaceChildren();
+        byId('callInput').value='';
+        byId('callSendBtn').disabled=false;
+        byId('callTimer').textContent='00:00';
+        byId('callOverlay').hidden=false;
+        fitViewport();
+        window.visualViewport?.addEventListener('resize',fitViewport);
+        window.visualViewport?.addEventListener('scroll',fitViewport);
+        byId('callOverlay').classList.add('active');
+        controls(c);
+        status(c, c.read?'已接通 · 麦克风默认关闭':'已接通 · 字幕模式，麦克风已关闭');
+        c.timer=setInterval(()=>{
+            if (!active(c)) { if (live===c) end(false); return; }
+            byId('callTimer').textContent=duration(c);
+        },1000);
+    }
+    function ring() {
+        const s=ChatLog.active();
+        if (!s || s.type==='group' || live || incoming) return;
+        incoming=ChatLog.capture(s,ChatLog.view());
+        byId('incomingName').textContent=s.name;
+        byId('incomingAvt').src=LetterFaces.avatar(s);
+        byId('incomingBg').style.backgroundImage=`url("${LetterFaces.avatar(s)}")`;
+        byId('incomingOverlay').classList.add('active');
+        navigator.vibrate?.([240,140,240]);
+    }
+    function respond(accept) {
+        const owner=incoming;
+        incoming=null;
+        byId('incomingOverlay').classList.remove('active');
+        if (!owner) return;
+        navigator.vibrate?.(0);
+        if (!owner.valid()) return;
+        if (accept) { if (owner.visible()) start(owner.s,true); }
+        else window.pushMsg({targetSessionId:owner.s.id, mode:'chat',sys:'已拒绝通话'});
+    }
+    function releaseMic(c) {
+        const rec=c.rec; c.rec=null;
+        if (rec) {
+            rec.onstart=rec.onend=rec.onresult=rec.onerror=null;
+            try { if (rec.abort) rec.abort(); else rec.stop(); } catch (_) {}
+        }
+        controls(c);
+    }
+    function listen(c) {
+        const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
+        if (!Recognizer) {status(c,'本机不支持语音识别，可用键盘语音输入');return;}
+        if (c.busy || c.audio || c.reading) {status(c,'请等对方说完再开麦');return;}
+        if (byId('callInput').value.trim()) {status(c,'请先发送或清空输入框里的文字');return;}
+        try {
+            const rec=c.rec=new Recognizer();
+            rec.lang='zh-CN';rec.continuous=false;rec.interimResults=true;
+            const owns=()=>active(c) && !document.hidden && c.rec===rec;
+            rec.onstart=()=>{if(owns()) status(c,'正在聆听 · 说完自动发送');};
+            rec.onresult=e=>{
+                if (!owns()) return;
+                const words=Array.from(e.results);
+                const text=words.map(r=>r[0].transcript).join('').trim();
+                if (!text) return;
+                byId('callInput').value=text;
+                if (words.every(r=>r.isFinal)) {
+                    releaseMic(c);
+                    send();
+                }
+            };
+            rec.onerror=e=>{
+                if (!owns()) return;
+                releaseMic(c);
+                status(c,['not-allowed','service-not-allowed'].includes(e.error)?'麦克风未获授权，可继续打字':'语音识别中断，点开麦重试');
+            };
+            rec.onend=()=>{if(owns()){releaseMic(c);status(c,'收音已结束，可重新开麦');}};
+            controls(c);status(c,'等待麦克风授权…');rec.start();
+        } catch (_) {releaseMic(c);status(c,'无法使用麦克风，可继续打字');}
+    }
+    function silence(c) {
+        c.speechIndex++;
+        c.reading=false;
+        c.speech?.abort();
+        c.speech=null;
+        clearTimeout(c.speechTimer);
+        if (c.audio) {
+            c.audio.onended=c.audio.onerror=null;
+            c.audio.pause();
+            c.audio.removeAttribute?.('src');
+            c.audio=null;
+        }
+    }
+    async function speak(c, text) {
+        if (!c.read || !active(c) || document.hidden) return;
+        const tts=JSON.parse(localStorage.getItem('panda_tts_settings')||'{}');
+        if (!tts.toggle || !tts.url) {
+            c.read=false;controls(c);status(c,'字幕模式 · 请先在设置中配置语音合成');return;
+        }
+        silence(c);
+        const turn=c.speechIndex;
+        const owns=()=>active(c) && !document.hidden && c.read && c.speechIndex===turn;
+        const finish=message=>{ if (owns()) {silence(c);status(c,message);} };
+        c.reading=true;
+        c.speech=new AbortController();
+        c.speechTimer=setTimeout(()=>finish('合成超时，本次使用字幕'),30000);
+        status(c,'正在合成语音…');
+        try {
+            const src=await window.coreFetchTTS(tts.url,tts.key,tts.model,c.s.voiceId||tts.voice,text,null,c.speech.signal);
+            if (!owns()) return;
+            clearTimeout(c.speechTimer);
+            if(!src) throw new Error('empty');
+            const audio=c.audio=window.pandaCallAudio||new Audio();
+            audio.onended=()=>finish('已接通 · 点开麦说下一句');
+            audio.onerror=()=>finish('播放失败，可继续看字幕');
+            audio.src=src;
+            c.speechTimer=setTimeout(()=>finish('已停止播放'),90000);
+            await audio.play();
+            if (owns()) status(c,'对方正在说话…');
+        } catch (_) {finish('朗读失败，可继续看字幕或检查语音设置');}
+    }
+    function toggleRead() {
+        const c=live;
+        if (!active(c)) return;
+        const tts=JSON.parse(localStorage.getItem('panda_tts_settings')||'{}');
+        if (!c.read && (!tts.toggle || !tts.url)) return status(c,'请先在设置中开启并配置语音合成');
+        silence(c);
+        c.read=!c.read;
+        controls(c);
+        status(c,c.read?'已开启回复朗读':'已关闭回复朗读');
+    }
+    function toggleMic() {
+        const c=live;
+        if (!active(c)) return;
+        if (!c.rec && !document.hidden) return listen(c);
+        releaseMic(c);
+        status(c,'已关闭麦克风');
+    }
+    function caption(speaker,text) {
+        const c=live;
+        if (!active(c)) return;
+        if (speaker==='系统') return status(c,text);
+        const who=speaker===c.s.name?'assistant':'user';
+        line(c,who,text);
+        if (who==='assistant') speak(c,text);
+    }
+    async function send() {
+        const c=live, input=byId('callInput');
+        if (!active(c) || c.busy) return;
+        const val=input.value.trim();
+        if (!val) return;
+        if (c.rec) releaseMic(c);
+        const api=JSON.parse(localStorage.getItem('panda_api_settings')||'{}');
+        if (!api.key || !api.url?.trim() || !api.model) return status(c,'请在设置中先配置对话接口与模型，文字已保留');
+        silence(c);
+        c.busy=true;byId('callSendBtn').disabled=true;
+        input.value='';
+        line(c,'user',val);
+        status(c,'等待对方回应…');
+        const s=c.s;
+        const messages=[{role:'system',content:`你是${s.name}。${s.prompt || ''}\n通话对象：${c.me} ${c.desc}\n记忆：${recallMemory(s)}\n正在进行语音通话。只说一句简短自然的口语，不加标签、旁白或动作，不要代替对方说话。`}];
+        for (const m of (s.history || []).slice(-8)) {
+            if (!m || m.sys || !m.content) continue;
+            const content=memoryText(m);
+            if (content) messages.push({role:m.side==='me'?'user':'assistant',content:content.slice(0,1600)});
+        }
+        messages.push(...c.turns.slice(-30).map(({role,content})=>({role,content})));
+        c.request=new AbortController();
+        c.timeout=setTimeout(()=>c.request?.abort(),45000);
+        try {
+            let url=api.url.trim().replace(/\/+$/,'');
+            if (!url.includes('/chat/completions')) url+=url.endsWith('/v1')?'/chat/completions':'/v1/chat/completions';
+            const res=await (window._originalFetch || window.fetch).call(window,url,{
+                method:'POST',signal:c.request.signal,
+                headers:{'Content-Type':'application/json','Authorization':`Bearer ${api.key}`},
+                body:JSON.stringify({model:api.model,messages,temperature:0.9})
+            });
+            if (!res.ok) throw new Error('http');
+            const data=await res.json();
+            if (!active(c) || c.request.signal.aborted) return;
+            const raw=data?.choices?.[0]?.message?.content;
+            const reply=typeof raw==='string' ? raw.replace(/[（(].*?[）)]|\[.*?\]|\*.*?\*/g,'').trim() : '';
+            if (!reply) throw new Error('empty');
+            line(c,'assistant',reply);
+            status(c,'已接通 · 点开麦说下一句');
+            if (c.read && !document.hidden) speak(c,reply);
+        } catch (_) {
+            if(active(c)) status(c,c.request?.signal.aborted?'等待超时，请重试':'未收到有效回复，请重试或检查对话设置');
+        } finally {
+            clearTimeout(c.timeout);c.request=null;c.busy=false;
+            if(active(c)) byId('callSendBtn').disabled=false;
+        }
+    }
+    function end(refresh=true) {
+        const c=live;
+        if (!c) return;
+        live=null;
+        clearInterval(c.timer);
+        window.visualViewport?.removeEventListener('resize',fitViewport);
+        window.visualViewport?.removeEventListener('scroll',fitViewport);
+        clearTimeout(c.timeout);
+        c.request?.abort();
+        releaseMic(c);
+        silence(c);
+        byId('callInput').blur();
+        byId('callInput').value='';
+        byId('captionText').replaceChildren();
+        byId('captionSpeaker').textContent='';
+        byId('callOverlay').classList.remove('active');
+        byId('callOverlay').hidden=true;
+        const s=c.s, same=ChatLog.active()===s;
+        const valid=c.scope.valid();
+        ChatLog.invalidate(s,'call');
+        currentMode=window.currentMode=same?c.prior:ChatLog.view();
+        if (!valid) return;
+        const cancelled=!c.accepted && !c.turns.length && Date.now()-c.since<2000;
+        for (const m of c.turns) {
+            s.history.push({side:m.role==='user'?'me':'other',type:'text',mode:'chat',
+                timestamp:m.at,content:'[通话中] '+m.content});
+        }
+        const log={sys:cancelled?'已取消通话':`通话时长 ${duration(c)}`,mode:'chat',timestamp:Date.now(),callRecord:true};
+        s.history.push(log);
+        saveSessions();
+        if (same && refresh) ChatLog.refresh(s,c.prior);
+        if (cancelled && refresh && same && c.prior==='chat') {
+            const scope=ChatLog.capture(s,'chat');
+            setTimeout(()=>{
+                if (!live && !incoming && scope.visible() && s.history.at(-1)===log) {
+                    window.triggerCharReply(true,'[对方刚拨通又立即挂断了电话。请用简短的微信消息问问原因。]');
+                }
+            },2000);
+        }
+    }
+    function leave() {
+        window.stopChatVoice?.();
+        if (incoming) { incoming=null;byId('incomingOverlay').classList.remove('active');navigator.vibrate?.(0); }
+        if (live) end(false);
+    }
+    function back() {
+        if (incoming) { respond(false);return true; }
+        if (!live) return false;
+        end();return true;
+    }
+    document.addEventListener('visibilitychange',()=>{
+        if (!document.hidden) return;
+        window.stopChatVoice?.();
+        if (live) {
+            releaseMic(live);silence(live);
+            status(live,'麦克风已关闭，返回后可重新开麦');
+        }
+    });
+    window.addEventListener('pagehide',leave);
+    byId('callInput').addEventListener('input',()=>{
+        if(live?.rec) { releaseMic(live);status(live,'已切换为文字输入'); }
+    });
+    window.startCall=()=>start();
+    window.endCall=()=>end();
+    window.showIncomingCall=ring;
+    window.acceptCall=()=>respond(true);
+    window.declineCall=()=>respond(false);
+    window.toggleCallMic=toggleMic;
+    window.toggleCallRead=toggleRead;
+    window.showCaption=caption;
+    window.sendCallMsg=send;
+    return {back,leave};
+})();
 
 
 
@@ -2667,6 +3278,8 @@ let apiPresets = PandaStore.get('panda_api_presets', []);
         
         
           function handleGlobalBack() {
+    if (VoiceLine.back()) return;
+    window.stopChatVoice?.();
     const app = document.getElementById('appView');
 
     // 当前已经进入 App：直接退出 App
@@ -2697,10 +3310,6 @@ let apiPresets = PandaStore.get('panda_api_presets', []);
             window.studyTimer = null;
         }
 
-        if (window.callTimerInt) {
-            clearInterval(window.callTimerInt);
-            window.callTimerInt = null;
-        }
 
         if (window.clSpinTimer) {
             clearInterval(window.clSpinTimer);
@@ -2773,6 +3382,7 @@ let apiPresets = PandaStore.get('panda_api_presets', []);
 
 
            function openApp(name) {
+        VoiceLine.leave();
     const appView = document.getElementById('appView');
 
     if (!appView) {
@@ -3000,6 +3610,7 @@ function escapeHtml(str) {
 
 
             function renderWeChatMain() {
+        VoiceLine.leave();
         ChatLog.leaveSelection();
         currentSessionId = null; chatState=0; let contentHtml = ''; let headerHtml = '';
         
@@ -3494,6 +4105,7 @@ else if (weChatTab === 'discover') {
         function saveMe(){ localStorage.setItem('panda_me', JSON.stringify(mySettings)); }
         function enterChatRoom(id) { 
     try { 
+        VoiceLine.leave();
         ChatLog.leaveSelection();
         currentSessionId = String(id); chatState = 1; currentMode = 'chat';
         if (String(window.lastActiveSessionId) !== String(id)) {
@@ -3580,7 +4192,7 @@ else if (weChatTab === 'discover') {
                 
                 if (newText !== null) { // 只有用户点了确定才改，点取消不改
                     if (oldMsg.type === 'voice') {
-                        oldMsg.text = newText; // 语音的话改显示文本
+                        // 编辑文字不改语音时长和音频文件。
                         oldMsg.content = newText;
                     } else {
                         oldMsg.content = newText;
@@ -3603,26 +4215,20 @@ else if (weChatTab === 'discover') {
 
 
                // 💥 修复：加入防崩溃强抓取，确保不管在哪里点都能领到钱并刷新界面！
-                window.receiveRedPacket = function(idx) {
+                window.receiveRedPacket = function(idx, el) {
             try {
                 let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
                 const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-                if (!s || !s.history[idx]) return alert("红包数据跑丢了！");
-                
-                const msg = s.history[idx];
-                if (msg.isReceived) return; 
-                
-                const amount = parseFloat(msg.content);
-                if (!isNaN(amount)) {
+                if (!s || document.body.classList.contains('is-select-mode')) return;
+                const mid=el?.closest('.msg-row')?.dataset.mid;
+                const msg=mid ? s.history.find(m=>m.logId===mid) : s.history[idx];
+                if (!msg || msg.side==='me' || msg.isReceived || msg.isRefunded) return;
+                const amount=CardStudio.amount(msg);
+                if (Number.isFinite(amount) && amount > 0) {
                     msg.isReceived = true; // 核心：标记这个红包已被领取
                     if(!window.mySettings) window.mySettings = JSON.parse(localStorage.getItem('panda_me')||'{"balance":5000}');
-                    window.mySettings.balance += amount;
+                    window.mySettings.balance = Math.round(((Number(window.mySettings.balance)||0)+amount)*100)/100;
                     localStorage.setItem('panda_me', JSON.stringify(window.mySettings));
-                    
-                    s.history = s.history.filter(m => {
-                        const c = (m.content || m.text || '').toString().trim();
-                        return c !== 'undefined' && c !== 'null';
-                    });
                     
                     // 只印上一行灰字，不主动呼叫大模型
                     s.history.push({sys: `你领取了 ${s.name} 的微信转账`});
@@ -3640,7 +4246,8 @@ else if (weChatTab === 'discover') {
 
           /* ============ 📖 剧情模式 (晋江沉浸美学版 + 文风入口) ============ */
         function enterNovelMode() {
-            const s = sessions.find(x => String(x.id) === String(currentSessionId)); 
+        VoiceLine.leave();
+            const s = sessions.find(x => String(x.id) === String(currentSessionId));
             if(!s) return;
         ChatLog.leaveSelection();
             currentMode = window.currentMode = 'novel';
@@ -3655,21 +4262,17 @@ else if (weChatTab === 'discover') {
 
             document.getElementById('appView').innerHTML = `
                 <style>@keyframes novelFadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}</style>
-                <div class="wx-header" style="background:transparent !important; border-bottom:none !important; z-index:100; padding:0 !important; min-height:0 !important; position:absolute; top:0; width:100%;">
-                    <div style="background:rgba(255,255,255,0.6); backdrop-filter:blur(20px); border-bottom:1px solid rgba(0,0,0,0.03); width:100%; display:flex; flex-direction:column; padding-top: max(calc(env(safe-area-inset-top) + 8px), 25px); box-sizing: border-box;">
-                        <div style="display:flex; align-items:center; padding:10px 15px;">
-                            <div class="wx-btn" style="background:transparent; border:none; font-size:24px; color:#5D4037; padding:0 10px 0 0;" onclick="renderChatRoom()">‹</div>
-                            <span style="font-weight:800; color:#3E2723; font-size:16px; flex:1; text-align:center; letter-spacing:1px; font-family:-apple-system, sans-serif;">沉浸剧场</span>
-                            <div style="width:30px"></div>
+                <div class="wx-header sk-scene-head">
+                    <div class="sk-scene-inner">
+                        <div class="sk-scene-title">
+                            <button type="button" aria-label="返回聊天" onclick="renderChatRoom()"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button>
+                            <span>沉浸剧场</span>
+                            <button type="button" class="sk-adjust" onclick="openSceneManager()" aria-label="场景设置" title="场景设置"><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
                         </div>
-                        <div onclick="openSceneManager()" style="padding:6px 15px 10px; font-size:12px; color:#8D6E63; display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-                            <div style="display:flex; gap:10px; align-items:center; background:rgba(255,255,255,0.8); padding:4px 12px; border-radius:12px; box-shadow:0 2px 5px rgba(0,0,0,0.02);">
-                                <span> ${s.scene?.place || '未设置地点'}</span>
-                                <span style="width:1px; height:10px; background:#D7CCC8;"></span>
-                                <span>${styleText}</span>
-                            </div>
-                            <span style="color:#5D4037; font-weight:bold; font-size:11px;">设置 ⚙️</span>
-                        </div>
+                        <button type="button" class="sk-scene-info" onclick="openSceneManager()">
+                            <svg viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                            <span class="sk-place">${escapeHtml(s.scene?.place || '未设置地点')}</span><i></i><span class="sk-writing">${styleText}</span>
+                        </button>
                     </div>
                 </div>
                 
@@ -5434,14 +6037,14 @@ window.openSceneManager = function() {
         <div class="modal-sheet" style="background:#F7F7F7; height: 80vh; border-radius: 20px 20px 0 0; display:flex; flex-direction:column;">
             <div style="padding:15px; background:#fff; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee;">
                 <button onclick="document.getElementById('sceneManagerModal').remove()" style="border:none; background:none; color:#666; font-size:15px;">取消</button>
-                <div style="font-weight:bold; font-size:16px;">场景挂载</div>
-                <button onclick="saveSceneConfig()" style="border:none; background:none; color:#07C160; font-weight:bold; font-size:15px;">保存生效</button>
+                <div style="font-weight:bold; font-size:16px;">场景与文风</div>
+                <button onclick="saveSceneConfig()" style="border:none; background:none; color:#07C160; font-weight:bold; font-size:15px;">保存</button>
             </div>
             
             <div style="flex:1; overflow-y:auto; padding:20px;">
                 <div style="background:#fff; padding:15px; border-radius:12px; margin-bottom:25px; box-shadow:0 2px 5px rgba(0,0,0,0.02);">
                     <div style="font-size:14px; font-weight:bold; color:#333; margin-bottom:10px;"><svg class="hw-icon" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> 所在地点</div>
-                    <input id="scenePlaceInput" value="${s.scene?.place||''}" placeholder="例如: 暴雨中的废墟" style="width:100%; border:1px solid #eee; background:#FAFAFA; padding:12px; border-radius:8px; outline:none; font-size:15px;">
+                    <input id="scenePlaceInput" value="${escapeHtml(s.scene?.place||'')}" placeholder="例如: 暴雨中的废墟" style="width:100%; border:1px solid #eee; background:#FAFAFA; padding:12px; border-radius:8px; outline:none; font-size:15px;">
                 </div>
 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -5461,6 +6064,7 @@ window.openSceneManager = function() {
     const old = document.getElementById('sceneManagerModal');
     if(old) old.remove();
     document.body.insertAdjacentHTML('beforeend', modalHtml);
+    document.getElementById('sceneManagerModal').ownerSession=s;
 };
 
 window.editStyleBook = function(index) {
@@ -5534,7 +6138,8 @@ window.deleteStyleBook = function(index) {
         const boundIds = Array.from(checks).map(c => parseInt(c.value));
 
         const s = sessions.find(x => String(x.id) === String(currentSessionId));
-        
+        if (!s || document.getElementById('sceneManagerModal')?.ownerSession !== s) return;
+
         s.scene = { 
             place: place, 
             boundStyleIds: boundIds 
@@ -5543,13 +6148,15 @@ window.deleteStyleBook = function(index) {
         saveSessions();
         document.getElementById('sceneManagerModal').remove();
         
-        // 🔥 核心修复：保存完后，强制重新加载一次线下模式界面，刷新顶部的“挂载 X 个文风”
-        if (typeof currentMode !== 'undefined' && currentMode === 'novel') {
-            if (typeof enterNovelMode === 'function') enterNovelMode();
+        // 不重建剧场，保留正文、草稿、键盘和翻页状态。
+        const placeEl = document.querySelector('.sk-scene-head .sk-place');
+        if (placeEl && currentMode === 'novel') {
+            placeEl.textContent=place || '未设置地点';
+            document.querySelector('.sk-scene-head .sk-writing').textContent=boundIds.length ? `挂载 ${boundIds.length} 个文风` : '默认文风';
         }
         
         if (window.pandaAlert) {
-            window.pandaAlert(`场景已更新！<br>地点: ${place}<br>挂载了 ${boundIds.length} 个文风设定`, "绑定成功");
+            window.pandaAlert(`场景已更新！<br>地点: ${escapeHtml(place)}<br>挂载了 ${boundIds.length} 个文风设定`, "绑定成功");
         } else {
             alert(`场景已更新！\n地点: ${place}\n挂载了 ${boundIds.length} 个文风设定`);
         }
@@ -5690,10 +6297,13 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
     window.handleBg = function(inpt) { if(inpt.files[0]){ window.compressImage(inpt.files[0], (b)=>{const s=sessions.find(x=>x.id==currentSessionId);s.chatBg=b;saveSessions();alert("背景已设置");renderChatRoom();});}};
     window.handleNovelBg = function(inpt) { if(inpt.files[0]){ window.compressImage(inpt.files[0], (b)=>{const s=sessions.find(x=>x.id==currentSessionId);s.novelBg=b;saveSessions();alert("剧情背景已设置");});}};
                     window.sendRedPacket = async function() { 
-        const amtStr = window.pandaPrompt ? await window.pandaPrompt("请输入转账金额:") : prompt("请输入转账金额:"); 
-        if(amtStr === null) return;
+        const owner=ChatLog.active();
+        if (!owner) return;
+        const scope=ChatLog.capture(owner,'chat');
+        const amtStr = window.pandaPrompt ? await window.pandaPrompt("请输入转账金额:") : prompt("请输入转账金额:");
+        if(amtStr === null || !scope.visible()) return;
         const amt = parseFloat(amtStr); 
-        if(isNaN(amt) || amt <= 0) return window.pandaAlert ? window.pandaAlert("金额输入错误") : alert("金额输入错误"); 
+        if(!Number.isFinite(amt) || amt <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(amtStr.trim())) return window.pandaAlert ? window.pandaAlert("金额输入错误") : alert("金额输入错误");
         let meData = window.mySettings || JSON.parse(localStorage.getItem('panda_me') || '{"balance":5000}'); 
         if(meData.balance < amt) return window.pandaAlert ? window.pandaAlert("余额不足！") : alert("余额不足！"); 
         
@@ -5701,11 +6311,12 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
         localStorage.setItem('panda_me', JSON.stringify(meData)); 
         window.mySettings = meData; 
         
-        pushMsg({side:'me', type:'redpacket', content: amt.toFixed(2), isReceived: false, isRefunded: false, timestamp: Date.now()}); 
+        pushMsg({targetSessionId:owner.id,mode:'chat',side:'me', type:'redpacket', content: amt.toFixed(2), isReceived: false, isRefunded: false, timestamp: Date.now()});
         const p = document.getElementById('funcPanel'); if(p) p.classList.remove('show');
         
         const silentPrompt = `[系统强制指令：这是一场虚拟的角色扮演文字游戏！玩家在游戏内给你发起了虚拟微信转账 ¥${amt.toFixed(2)}。请严格保持你的人设作出反应（如果收下请在末尾加 [ACCEPT]；如果退回请在末尾加 [REFUND]）。千万别把这两个标签漏掉了！]`;
         setTimeout(() => { 
+            if (!scope.visible()) return;
             if (typeof triggerCharReply === 'function') triggerCharReply(false, silentPrompt);
             else if (typeof window.triggerCharReply === 'function') window.triggerCharReply(false, silentPrompt);
         }, 500); 
@@ -9219,17 +9830,52 @@ window.renderSettings = function() {
         alert("🖼️ 绝美自拍已保存至相册！可以去当头像啦~");
     };
 
-    window.currentAIAudio = null;
-    window.playAIVoice = function(el, e) {
-        if(e) e.stopPropagation();
-        let src = el.getAttribute('data-audio');
-        if(!src) return;
-        if(window.currentAIAudio) window.currentAIAudio.pause();
-        let audio = new Audio(src); window.currentAIAudio = audio;
-        el.style.transform = 'scale(0.95)'; el.style.boxShadow = 'inset 0 2px 10px rgba(0,0,0,0.1)';
-        audio.play();
-        audio.onended = () => { el.style.transform = 'scale(1)'; el.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)'; };
+// 聊天语音共用一个播放器；点击同一条停止，重复渲染时按消息标识恢复外观。
+(function () {
+    let player=null;
+    function show(p,playing) {
+        const current=p.mid && document.querySelector(`#chatBox .msg-row[data-mid="${p.mid}"] .sk-play`);
+        for(const b of [p.button,current]) if(b) {
+            b.setAttribute('aria-pressed',String(playing));
+            b.setAttribute('aria-label',playing?'停止播放':'播放语音');
+        }
+    }
+    window.stopChatVoice=function() {
+        const p=player;
+        if(!p)return;
+        player=window.currentAIAudio=null;
+        p.audio.onended=p.audio.onerror=null;
+        p.audio.pause();
+        show(p,false);
     };
+    window.syncChatVoice=function() {
+        if (!player) return;
+        if(!document.querySelector(`#chatBox .msg-row[data-mid="${player.mid}"] .sk-play`)) return window.stopChatVoice();
+        show(player,true);
+    };
+    window.playAIVoice=function(el,e,source) {
+        e?.stopPropagation();
+        const src=source || el?.getAttribute('data-audio');
+        if(!src || document.hidden || currentMode==='call')return;
+        const mid=el?.closest('.msg-row')?.dataset.mid;
+        const toggle=player && (mid ? player.mid===mid : player.button===el);
+        window.stopChatVoice();
+        if(toggle)return;
+        const audio=new Audio(src);
+        const p=player={audio,mid,button:el};
+        window.currentAIAudio=audio;
+        show(p,true);
+        audio.onended=()=>{if(p===player)window.stopChatVoice();};
+        const failed=()=>{
+            if(p!==player)return;
+            window.stopChatVoice();
+            const b=mid && document.querySelector(`#chatBox .msg-row[data-mid="${mid}"] .sk-play`);
+            if (b) {CardStudio.transcript(b,true);b.setAttribute('aria-label','播放失败，点此重试');}
+        };
+        audio.onerror=failed;
+        try {Promise.resolve(audio.play()).catch(failed);} catch {failed();}
+    };
+})();
 
     // ================= API 请求核心 =================
     window.dataUrlToBlob = function(dataUrl) {
@@ -9293,7 +9939,7 @@ window.renderSettings = function() {
         }
     };
 
-        window.coreFetchTTS = async function(url, key, model, voice, text, statusEl) {
+        window.coreFetchTTS = async function(url, key, model, voice, text, statusEl, signal) {
         if (statusEl) statusEl.innerText = "正在请求语音 API...";
         url = (url || 'https://api.openai.com').trim().replace(/\/+$/, ''); 
         key = (key || '').trim();
@@ -9307,7 +9953,7 @@ window.renderSettings = function() {
                 voice_setting: { voice_id: voice || "male-qn-badao", speed: 1, vol: 1, pitch: 0 }, 
                 audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3", channel: 1 } 
             };
-            const res = await fetch(mmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(mmPayload) });
+            const res = await fetch(mmUrl, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(mmPayload) });
             if (!res.ok) throw new Error(`MiniMax拒绝(${res.status})`);
             const json = await res.json();
             const hex = json.data.audio;
@@ -9324,9 +9970,7 @@ window.renderSettings = function() {
         let headers = { 'Content-Type': 'application/json' };
         if (key) headers['Authorization'] = `Bearer ${key}`; // 修复：有Key才带Auth头，没Key直接发！
 
-        let res;
-        try { res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(payload) }); } 
-        catch (err) { res = await fetch('https://corsproxy.io/?' + encodeURIComponent(url), { method: 'POST', headers: headers, body: JSON.stringify(payload) }); }
+        const res = await fetch(url, { method: 'POST', signal, headers, body: JSON.stringify(payload) });
         
         if (!res.ok) throw new Error(`语音接口拒绝(${res.status})`);
         
@@ -12454,7 +13098,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             str = str.replace(/\[CARD:\]/g, '').replace(/\[\]/g, '').trim();
 
             if (!str.startsWith('{')) {
-                return `<div class="interactive-card" style="padding:15px; background:#fff; border-radius:10px; border:1px solid #eee;">${escapeHtml(str)}</div>`;
+                return `<div class="interactive-card sk-piece sk-story" style="padding:15px; background:#fff; border-radius:10px; border:1px solid #eee;">${escapeHtml(str)}</div>`;
             }
 
             let data = {};
@@ -12464,7 +13108,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
 
             // ====== 音乐分享卡片 ======
             if(data.isMusicCard) {
-                return `<div class="interactive-card" style="all:initial;display:block;width:240px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.05);border:1px solid #eee;cursor:default;font-family:sans-serif;line-height:normal;white-space:normal;"><div style="padding:10px;display:flex;align-items:center;cursor:pointer;background:#fff;" onclick="event.stopPropagation();if(window.playSharedMusic)window.playSharedMusic('${data.url}','${data.title.replace(/'/g,"\\'")}','${data.artist.replace(/'/g,"\\'")}','${data.cover}')"><div style="width:46px;height:46px;min-width:46px;border-radius:8px;background-image:url('${data.cover}');background-size:cover;background-position:center;margin-right:10px;display:flex;align-items:center;justify-content:center;background-color:#eee;flex-shrink:0;"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff;"><path d="M8 5v14l11-7z"/></svg></div><div style="flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:center;"><div style="font-size:15px;font-weight:bold;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;">${data.title}</div><div style="font-size:12px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${data.artist}</div></div></div><div style="padding:6px 10px;text-align:left;font-size:10px;color:#aaa;background:#fafafa;border-top:1px solid #f0f0f0;cursor:pointer;display:flex;align-items:center;"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:#FF3B30;margin-right:4px;"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>音乐分享 (点此可删除)</div></div>`;
+                return `<div class="interactive-card sk-piece sk-music" style="all:initial;display:block;width:240px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.05);border:1px solid #eee;cursor:default;font-family:sans-serif;line-height:normal;white-space:normal;"><div style="padding:10px;display:flex;align-items:center;cursor:pointer;background:#fff;" onclick="event.stopPropagation();if(window.playSharedMusic)window.playSharedMusic('${data.url}','${data.title.replace(/'/g,"\\'")}','${data.artist.replace(/'/g,"\\'")}','${data.cover}')"><div style="width:46px;height:46px;min-width:46px;border-radius:8px;background-image:url('${data.cover}');background-size:cover;background-position:center;margin-right:10px;display:flex;align-items:center;justify-content:center;background-color:#eee;flex-shrink:0;"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:#fff;"><path d="M8 5v14l11-7z"/></svg></div><div style="flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:center;"><div style="font-size:15px;font-weight:bold;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;">${data.title}</div><div style="font-size:12px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${data.artist}</div></div></div><div style="padding:6px 10px;text-align:left;font-size:10px;color:#aaa;background:#fafafa;border-top:1px solid #f0f0f0;cursor:pointer;display:flex;align-items:center;"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:#FF3B30;margin-right:4px;"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>音乐分享</div></div>`;
             }
             
             // ====== 剧情互动卡片 ======
@@ -12480,7 +13124,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             }).join('');
 
             return `
-            <div class="interactive-card" style="margin:5px 0; background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,0.05); border:1px solid rgba(0,0,0,0.05); width:100%;">
+            <div class="interactive-card sk-piece sk-story" style="margin:5px 0; background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,0.05); border:1px solid rgba(0,0,0,0.05); width:100%;">
                 <div style="padding:10px 15px; background:linear-gradient(135deg,#FF9A9E 0%,#FECFEF 100%); color:#fff; font-size:14px; font-weight:bold;">
                     <svg class="hw-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:#fff"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> ${title}
                 </div>
@@ -12797,7 +13441,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
 
         try {
             let ttsSet = JSON.parse(localStorage.getItem('panda_tts_settings')||'{}');
-            if(!ttsSet.key) throw new Error("未配置语音模型");
+            if (!ttsSet.url && !ttsSet.key) throw new Error('未配置语音模型');
             let voiceToUse = session.voiceId || ttsSet.voice || 'male-qn-badao';
             const audioData = await window.coreFetchTTS(ttsSet.url, ttsSet.key, ttsSet.model, voiceToUse, text, null);
             
@@ -12808,11 +13452,14 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             if (!scope.valid() || !session.history.includes(pending)) return;
             Object.assign(pending, {type: 'voice', text: String(sec), content: text, audio: audioData});
             if (scope.visible()) setTimeout(() => {
-                if (scope.visible() && session.history.includes(pending)) new Audio(audioData).play().catch(() => {});
+                if (!scope.visible() || !session.history.includes(pending) || window.currentAIAudio) return;
+                const btn=document.querySelector(`#chatBox .msg-row[data-mid="${pending.logId}"] .sk-play`);
+                if (btn) window.playAIVoice(btn, null, audioData);
             }, 500);
         } catch(e) {
             if (!scope.valid() || !session.history.includes(pending)) return;
-            pending.content = `( 录音失败: ${e.message} )`;
+            // 合成失败仍保留台词与翻译，避免只剩一条报错。
+            Object.assign(pending, {type:'voice', text:String(Math.min(60,Math.max(1,Math.ceil(text.length/3.5)))),content:text,voiceUnavailable:true});
         }
         saveSessions();
         ChatLog.refresh(session, scope.mode);
@@ -14114,6 +14761,7 @@ ${lines}${profileCtx()}
     window.triggerCharReply = async function(isProactive = false, injectedContent = null) {
         // 🌟 核心防串台修复：发起时立即锁定当前所在的时空模式，无视中途玩家可能进行的退界操作！
         let reqMode = typeof currentMode !== 'undefined' ? currentMode : 'chat';
+        if (reqMode === 'call') return;
         let activeId = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : window.lastActiveSessionId;
         const s = (window.sessions || sessions).find(x => String(x.id) === String(activeId)); 
         if(!s || s.blocked) return;
@@ -15151,158 +15799,8 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
         transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
 
-    /* 2. 📞 电话界面高级感调色 */
-    .call-input-area {
-        background: rgba(255,255,255,0.1) !important;
-        border: 1px solid rgba(255,255,255,0.2) !important;
-    }
-    /* 语音识别激活时的呼吸发光效果 */
-    @keyframes micGlow {
-        0%, 100% { box-shadow: 0 0 10px rgba(7, 193, 96, 0.5); background: rgba(7, 193, 96, 0.8); }
-        50% { box-shadow: 0 0 25px rgba(7, 193, 96, 1); background: rgba(7, 193, 96, 1); }
-    }
-    .call-btn.mic-active {
-        animation: micGlow 1.5s infinite;
-        border-color: #07C160;
-    }
 </style>
 
-<script>
-(function() {
-    // ================= 1. 电话字幕高级感调色 =================
-    // 覆盖之前的 showCaption，换成高雅的香槟金和纯白
-    window.showCaption = function(speaker, text) {
-        const cap = document.getElementById('captionText');
-        const spk = document.getElementById('captionSpeaker');
-        if(spk) spk.style.display = 'none'; 
-        
-        const line = document.createElement('div');
-        line.style.marginBottom = '12px';
-        line.style.animation = 'fadeIn 0.3s ease';
-        
-        const color = speaker === '我' ? '#FFFFFF' : '#FFD54F';
-        const speakerColor = speaker === '我' ? 'rgba(255,255,255,0.5)' : 'rgba(255, 213, 79, 0.6)';
-        
-        line.innerHTML = `<div style="font-size:11px; color:${speakerColor}; margin-bottom:4px; font-weight:bold; letter-spacing:1px;">${speaker}</div><div style="color:${color}; font-size:17px; line-height:1.5; text-shadow: 0 2px 5px rgba(0,0,0,0.8);">${text}</div>`;
-        
-        cap.appendChild(line);
-        if(cap.children.length > 4) cap.removeChild(cap.firstChild);
-        setTimeout(() => cap.scrollTop = cap.scrollHeight, 50);
-
-        // 🌟 核心：只要屏幕出字幕，如果不是玩家自己，强制调用语音！彻底解决漏发声！
-        let myName = window.mySettings?.name || "我";
-        if (speaker !== myName && speaker !== "我" && speaker !== "系统" && text !== "信号中断...") {
-            const ttsSet = JSON.parse(localStorage.getItem('panda_tts_settings')||'{}');
-            if(ttsSet.toggle && ttsSet.url && window.coreFetchTTS) {
-                let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-                const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-                let voiceToUse = (s && s.voiceId) ? s.voiceId : (ttsSet.voice || 'alloy');
-                
-                window.coreFetchTTS(ttsSet.url, ttsSet.key, ttsSet.model, voiceToUse, text, null)
-                .then(b64 => { 
-                    if (!window.pandaCallAudio) window.pandaCallAudio = new Audio();
-                    window.pandaCallAudio.src = b64;
-                    window.pandaCallAudio.play().catch(e => console.error("音频播放被拦截，请确保点击过屏幕:", e));
-                }).catch(e => console.error("TTS请求失败:", e));
-            }
-        }
-    };
-
-    // ================= 2. 彻底解放双手：免提实时语音识别 =================
-    let recognition = null;
-    let isListening = false;
-
-    // 初始化浏览器原生语音识别 (Web Speech API)
-    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        recognition = new SpeechRecognition();
-        recognition.continuous = true; // 持续监听！不需要一直按着
-        recognition.interimResults = true; // 允许输出半截话
-        recognition.lang = 'zh-CN';
-
-        recognition.onresult = function(event) {
-            let interimTranscript = '';
-            let finalTranscript = '';
-
-            for (let i = event.resultIndex; i < event.results.length; ++i) {
-                if (event.results[i].isFinal) {
-                    finalTranscript += event.results[i][0].transcript;
-                } else {
-                    interimTranscript += event.results[i][0].transcript;
-                }
-            }
-
-            // 把你正在说的话实时显示在输入框里
-            const input = document.getElementById('callInput');
-            if(input) input.value = finalTranscript || interimTranscript;
-
-            // 如果一句话说完了，自动发送！
-            if (finalTranscript.trim() !== '') {
-                setTimeout(() => {
-                    if (input.value === finalTranscript) {
-                        window.sendCallMsg(); // 调用发送
-                    }
-                }, 800); // 停顿0.8秒没接着说，就当你说完了发出去
-            }
-        };
-
-        recognition.onerror = function(event) {
-            console.warn("语音识别中断:", event.error);
-        };
-        
-        recognition.onend = function() {
-            // 如果是处于开启状态被意外挂断，自动重启（防断连）
-            if (isListening) recognition.start();
-        };
-    }
-
-    // 重写挂断电话逻辑，顺便关掉麦克风
-    const _oldEndCall = window.endCall;
-    window.endCall = function() {
-        if (_oldEndCall) _oldEndCall();
-        if (recognition && isListening) {
-            isListening = false;
-            recognition.stop();
-        }
-        const micBtn = document.getElementById('toggleMicBtn');
-        if(micBtn) micBtn.classList.remove('mic-active');
-    };
-
-    // 动态在电话面板里塞入“免提麦克风”按钮
-    const _oldStartCall = window.startCall;
-    window.startCall = function() {
-        if (_oldStartCall) _oldStartCall();
-        
-        setTimeout(() => {
-            const controls = document.querySelector('.call-controls');
-            if (controls && !document.getElementById('toggleMicBtn')) {
-                // 把原本左边没用的假按钮，替换成【真·免提麦克风开关】
-                controls.children[0].outerHTML = `
-                <div class="call-btn" id="toggleMicBtn" onclick="window.toggleCallMic()">
-                    <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>
-                </div>`;
-            }
-        }, 100);
-    };
-
-    window.toggleCallMic = function() {
-        const btn = document.getElementById('toggleMicBtn');
-        if (!recognition) return alert("当前浏览器不支持实时语音识别，请使用系统自带的输入法语音转文字功能。");
-
-        if (isListening) {
-            isListening = false;
-            recognition.stop();
-            btn.classList.remove('mic-active');
-            document.getElementById('callInput').placeholder = "输入文字，直接对话...";
-        } else {
-            isListening = true;
-            recognition.start();
-            btn.classList.add('mic-active');
-            document.getElementById('callInput').placeholder = "正在聆听你的声音 (免提)...";
-        }
-    };
-})();
-</script>
 <!-- ================== 🏡 Panda OS V5.9 熊猫家园 (丝滑滚动防塌陷修复版) ================== -->
 <style id="panda-home-css-v9">
     .home-page { background: #FAFAFC; height: 100%; display: flex; flex-direction: column; font-family: -apple-system, sans-serif; overflow: hidden; position: relative; user-select: none; }
@@ -18025,6 +18523,7 @@ style="width: 100%; text-align: center; border: none; outline: none; font-size: 
         customStyleEl.innerHTML = imports + "\n" + globalRaw + "\n" + cleanBubbleCSS;
         
         LetterStudio.apply(t);
+        CardStudio.apply();
         if (typeof window.antiGreenEngine === 'function') setTimeout(window.antiGreenEngine, 50);
     };
 
@@ -18344,7 +18843,7 @@ style="width: 100%; text-align: center; border: none; outline: none; font-size: 
                 
                 // 1. 恢复主题与气泡
                 if (typeof tSettings === 'object') {
-                    window.themeSettings = { ...window.themeSettings, letterStyle:'personal', ...tSettings, letterBackup:undefined };
+                    window.themeSettings = { ...window.themeSettings, letterStyle:'personal', cardKit:{}, ...tSettings, letterBackup:undefined };
                     localStorage.setItem('panda_theme_settings', JSON.stringify(window.themeSettings));
                 }
 
@@ -18964,6 +19463,7 @@ body.dark-mode .ts-deco-ctrl select { background: #2c2c2e; border-color: #3a3a3c
                 <div class="ts-tabs">
                     <div class="ts-tab active" data-tab="theme" onclick="window.switchThemeTab('theme')">主题</div>
                     <div class="ts-tab" data-tab="bubble" onclick="window.switchThemeTab('bubble')">气泡</div>
+                    <div class="ts-tab" data-tab="cards" onclick="window.switchThemeTab('cards')">卡片</div>
                     <div class="ts-tab" data-tab="widget" onclick="window.switchThemeTab('widget')">小组件</div>
                     <div class="ts-tab" data-tab="font" onclick="window.switchThemeTab('font')">字体</div>
                     <div class="ts-tab" data-tab="code" onclick="window.switchThemeTab('code')">代码</div>
@@ -19005,6 +19505,7 @@ body.dark-mode .ts-deco-ctrl select { background: #2c2c2e; border-color: #3a3a3c
                         </div>
                     </div>
 
+                    ${CardStudio.panel()}
                     <div class="ts-panel" id="tsPanel-bubble">
                         <div class="ts-card">
                             <div class="ts-card-title">气泡底色与图片</div>
@@ -19110,6 +19611,7 @@ body.dark-mode .ts-deco-ctrl select { background: #2c2c2e; border-color: #3a3a3c
                 <input type="file" id="tsDecoImgIn" accept="image/*" style="display:none" onchange="window.decoAddImgFile(this)">
             </div>
         `;
+        CardStudio.mount();
         window.renderFontListUI();
         window.renderWidgetManagerUI();
         window.renderDecoListUI();
@@ -22174,6 +22676,9 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 delete msg.side;
             }
 
+            if (msg.callRecord || (msg.sys && /^(已取消通话|已拒绝通话|通话时长 [0-9:]+)$/.test(msg.sys))) {
+                return `<button type="button" class="sk-call-record" onclick="startCall()" aria-label="语音通话，点此回拨">${CardStudio.brief('call','语音通话',msg.sys)}</button>`;
+            }
             if (msg.sys && !msg.content && !msg.type) {
                 return `<div style="text-align:center;color:#999;font-size:12px;margin:15px 0;background:rgba(255,255,255,0.4);padding:4px 12px;border-radius:20px;display:inline-block;align-self:center;">${msg.sys}</div>`;
             }
@@ -22232,17 +22737,9 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             }
 
             else if (msg.type === 'group_rp') {
-                let isRcv = msg.grabbedBy && msg.grabbedBy.includes(window.mySettings?.name || '我');
-                let rpColor = isRcv ? '#F5C695' : '#FA9D3B';
-                extraClass = `transfer-bubble ${isRcv ? 'received' : ''}`;
-                content = `<div style="flex:1; display:flex; align-items:center; padding:0 15px; gap:15px; background:${rpColor}; color:#fff;" onclick="window.openGroupRpDetail('${msg.id}')">
-                    <div style="width:40px;height:40px;border-radius:4px;border:1px solid rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;color:${rpColor};background:#fff;font-weight:bold;font-size:24px;">🧧</div>
-                    <div style="display:flex;flex-direction:column;justify-content:center;">
-                        <div style="font-size:15px;font-weight:500;">${msg.title || '恭喜发财'}</div>
-                        <div style="font-size:11px;opacity:0.9;margin-top:2px;">${msg.rpType === 'lucky' ? '拼手气红包' : '专属红包'}</div>
-                    </div>
-                </div><div style="height:28px;line-height:28px;background:${rpColor};padding:0 15px;font-size:11px;color:#fff;border-top:1px solid rgba(255,255,255,0.2);">微信红包</div>`;
-                clickAttr = '';
+                extraClass = 'transfer-bubble ts-processed sk-wrap';
+                content = CardStudio.packet(msg);
+                clickAttr = `onclick="CardStudio.openPacket(this)"`;
             }
             else if ((msg.type === 'text' && typeof content === 'string' && (content.includes('[微信转账') || content.includes('【微信转账'))) || msg.type === 'redpacket') {
                 if (msg.type === 'redpacket' && msg.side === 'me' && !msg.isReceived && !msg.isRefunded && msg.timestamp) {
@@ -22250,36 +22747,18 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                         msg.isRefunded = true; let amt = parseFloat(msg.content || 0); let meData = window.mySettings || JSON.parse(localStorage.getItem('panda_me') || '{"balance":5000}'); meData.balance += amt; localStorage.setItem('panda_me', JSON.stringify(meData)); window.mySettings = meData; if(typeof window.saveSessions === 'function') window.saveSessions();
                     }
                 }
-                let isRcv = msg.isReceived; let isRef = msg.isRefunded; 
-                let iconColor = '#FA9D3B'; let bgColor = '#fff'; let statusText = "微信转账"; let outerBg = "#FA9D3B"; let tipBg = "rgba(255,255,255,0.15)";
-                if (isRcv) { outerBg = '#F5C695'; iconColor = '#F5C695'; statusText = "已领取"; } 
-                if (isRef) { outerBg = '#ffebee'; iconColor = '#d32f2f'; bgColor = '#fff'; statusText = "已退还"; tipBg = "rgba(211, 47, 47, 0.1)"; }
-                extraClass = `transfer-bubble`;
-                let amt = msg.type === 'redpacket' ? parseFloat(msg.content || 0).toFixed(2) : '50.00';
-                content = `<div style="flex:1; display:flex; align-items:center; padding:0 15px; gap:15px; background:${outerBg}; color:${isRef ? '#d32f2f' : '#fff'};"><div style="width:40px;height:40px;border-radius:4px;border:1px solid rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;color:${iconColor};background:${bgColor};font-weight:bold;font-size:20px;">¥</div><div style="display:flex;flex-direction:column;justify-content:center;"><div style="font-size:16px;font-weight:500;">¥${amt}</div><div style="font-size:12px;opacity:0.9;margin-top:2px;">${statusText}</div></div></div><div style="height:28px;line-height:28px;padding:0 15px;font-size:11px; background:${outerBg}; color:${isRef ? '#d32f2f' : '#fff'}; border-top:1px solid ${isRef ? 'rgba(211,47,47,0.1)' : 'rgba(255,255,255,0.2)'};">微信转账</div>`;
-                                // 💥 修复：将错绑的菜单替换为真实的点击领钱动作！
-                if (!isRcv && !isRef && msg.side !== 'me') clickAttr = `onclick="window.receiveRedPacket(${actualIdx})"`;
+                extraClass = 'transfer-bubble ts-processed sk-wrap';
+                content = CardStudio.transfer(msg);
+                if (!msg.isReceived && !msg.isRefunded && msg.side !== 'me') {
+                    clickAttr = `onclick="window.receiveRedPacket(${actualIdx},this)"`;
+                }
             }
-                        else if (msg.type === 'voice') { 
-                /* 1. 移除了 clickAttr = ''; 让语音气泡也能呼出菜单！ */ 
-                let sec = parseInt(msg.text) || 3; 
-                if (sec > 60) sec = 60; 
-                let padRight = Math.min(180, sec * 4); 
-                extraClass = msg.side === 'me' ? 'ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'; 
-                bubbleStyle = 'padding: 11px 14px !important; display: inline-flex !important; flex-direction: column !important; cursor: pointer;'; 
-                let waveSvg = `<svg style="width:16px;height:16px;opacity:0.8;fill:currentColor;flex-shrink:0;" viewBox="0 0 24 24"><path d="M12 4L12 20M8 8L8 16M16 8L16 16M4 11L4 13M20 11L20 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`; 
-                let secHtml = `<b style="font-size:15px;font-weight:bold;">${sec}"</b>`; 
-                let topBar = msg.side === 'me' ? `${secHtml}<div style="width:6px"></div>${waveSvg}` : `${waveSvg}<div style="width:6px"></div>${secHtml}`; 
-                
-                let finalTrans = msg.translation || autoTrans || ""; 
-                /* 2. vtDisplay 强制设为 none，永远默认折叠，保持语音条的绝对小巧！ */
-                let vtDisplay = 'none'; 
-                let transHtml = finalTrans ? `<div style="margin-top:8px; border-top:1px solid rgba(0,0,0,0.1); padding-top:8px; font-size:13px; color:#666; font-weight:normal;">${finalTrans.replace(/\n/g, '<br>')}</div>` : ""; 
-                
-                content = `<div style="display:inline-flex; align-items:center; padding-right:${padRight}px;" data-audio="${msg.audio || ''}" onclick="event.stopPropagation(); if(this.getAttribute('data-audio')){ window.playAIVoice(this, event); } window.toggleVoice(this.parentNode);">${topBar}</div><div class="vt" style="display:${vtDisplay}; margin-top:8px; padding-top:8px; border-top:1px dashed currentColor; opacity:0.85; line-height:1.5; font-size:15px; white-space:pre-wrap; text-align:justify;">${msg.content || ''}${transHtml}</div>`; 
+            else if (msg.type === 'voice') {
+                extraClass = 'ts-processed sk-wrap';
+                content = CardStudio.voice(msg,msg.translation || autoTrans || '');
             }
 
-            else if (msg.type === 'card' || (content && typeof content === 'string' && content.includes('[CARD:'))) { clickAttr = ''; if (typeof content === 'string' && content.includes('[CARD:')) { let cardStr = content.substring(content.indexOf('[CARD:') + 6); if (cardStr.lastIndexOf(']') !== -1) cardStr = cardStr.substring(0, cardStr.lastIndexOf(']')); if(typeof window.renderCardHtml === 'function') content = window.renderCardHtml(cardStr); } else { if(typeof window.renderCardHtml === 'function') content = window.renderCardHtml(content); } bubbleStyle = 'background:transparent !important; padding:0 !important; box-shadow:none !important; width:100%; display:block;'; }
+            else if (msg.type === 'card' || (content && typeof content === 'string' && content.includes('[CARD:'))) { extraClass = 'ts-processed sk-wrap'; if (typeof content === 'string' && content.includes('[CARD:')) { let cardStr = content.substring(content.indexOf('[CARD:') + 6); if (cardStr.lastIndexOf(']') !== -1) cardStr = cardStr.substring(0, cardStr.lastIndexOf(']')); if(typeof window.renderCardHtml === 'function') content = window.renderCardHtml(cardStr); } else { if(typeof window.renderCardHtml === 'function') content = window.renderCardHtml(content); } bubbleStyle = 'background:transparent !important; padding:0 !important; box-shadow:none !important; width:100%; display:block;'; }
             else {
                 // ===== 🎴 酒馆卡 HTML 卡片 & 聊天记录格式渲染引擎 (移植自乙女小手机) =====
                 let _isHtmlCard = false;
@@ -22408,6 +22887,16 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
 
 
+            if (typeof content === 'string' && content.includes('class="gift-msg-card')) {
+                content = content.replace(/class="gift-msg-card(?=[ "])/, 'class="gift-msg-card sk-piece sk-gift');
+                extraClass = 'ts-processed sk-wrap';
+                bubbleStyle = '';
+            } else if (typeof content === 'string' && content.includes('class="missed-call-card')) {
+                content = CardStudio.brief('call','未接语音通话','点击回拨');
+                clickAttr = `onclick="startCall()"`;
+                extraClass = 'ts-processed sk-wrap';
+                bubbleStyle = '';
+            }
             return `<div class="msg-row ${msg.side}" data-mid="${ChatLog.id(msg)}" data-index="${actualIdx}" style="margin-bottom:15px;"><img class="msg-ava" src="${ava}" onerror="LetterFaces.fallback(this,currentSessionId)"><div style="display:flex;flex-direction:column;align-items:${msg.side==='me'?'flex-end':'flex-start'};gap:4px;max-width:100%;">${senderNameHtml}<div class="msg-bubble ${extraClass}" style="${bubbleStyle}" ${clickAttr}>${content}</div></div></div>`;
         }).join('');
 
@@ -22448,7 +22937,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             funcPanelHtml = `
                 <div class="func-item" onclick="if(window.sendGiftToChar) window.sendGiftToChar()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8v12"/><path d="M19 8c-1.5 0-2.8-1.4-3-3-.2-1.3 1.2-2.8 2.5-2.8 1.4 0 2.5 1.2 2.5 2.6 0 1.9-2 3.2-2 3.2z"/><path d="M5 8c1.5 0 2.8-1.4 3-3 .2-1.3-1.2-2.8-2.5-2.8C4.1 2.2 3 3.4 3 4.8c0 1.9 2 3.2 2 3.2z"/></svg></div><span class="func-name">送礼</span></div>
                 <div class="func-item" onclick="document.getElementById('chatImgInput').click()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div><span class="func-name">相册</span></div>
-                <div class="func-item" onclick="startCall()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div><span class="func-name">通话</span></div>
+                <div class="func-item" onclick="startCall()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div><span class="func-name">语音通话</span></div>
                 <div class="func-item" onclick="sendRedPacket()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div><span class="func-name">转账</span></div>
                 <div class="func-item" onclick="openDiaryBook()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div><span class="func-name">日记</span></div>
                                 <div class="func-item" onclick="reReply()"><div class="func-icon-bg"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></div><span class="func-name">重回</span></div>
@@ -22521,6 +23010,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             }
         }
 
+        window.syncChatVoice?.();
         if (!window.isChatLoadingMore) {
             requestAnimationFrame(() => { 
                 requestAnimationFrame(() => {
@@ -24001,26 +24491,6 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
 <script>
 (function() {
-    // 🎨 注入专属 CSS，修复群红包被压扁的变形 Bug
-    if (!document.getElementById('panda-grp-rp-fix')) {
-        const style = document.createElement('style');
-        style.id = 'panda-grp-rp-fix';
-        style.innerHTML = `
-            .msg-bubble.transfer-bubble:has(div[onclick*="openGroupRpDetail"]) {
-                display: flex !important;
-                flex-direction: column !important;
-                padding: 0 !important;
-                height: auto !important;
-                min-height: 85px !important;
-                width: 240px !important;
-                border: none !important;
-                background: transparent !important;
-                overflow: hidden !important;
-                box-shadow: 0 2px 5px rgba(0,0,0,0.1) !important;
-            }
-        `;
-        document.head.appendChild(style);
-    }
 
     window.currentRpType = 'lucky'; // lucky | exclusive
 
@@ -24212,9 +24682,11 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
     window.openGroupRpDetail = function(msgId) {
         const sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
         const s = window.sessions.find(x => String(x.id) === String(sid));
-        const rp = s.history.find(m => m.id === msgId);
+        const rp = s?.history.find(m => m.type === 'group_rp' && m.id === msgId);
         if(!rp) return;
         
+        if (!Array.isArray(rp.grabbedBy)) rp.grabbedBy=[];
+        if (!Array.isArray(rp.records)) rp.records=[];
         let myName = window.mySettings?.name || '我';
 
         // 🔒 判定专属红包的归属权
@@ -24248,7 +24720,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             if (typeof window.saveSessions === 'function') window.saveSessions();
             if (typeof window.renderChatRoom === 'function') window.renderChatRoom();
 
-            if (window.pandaAlert) window.pandaAlert(`手气不错！你抢到了自己发出去的红包：¥${myAmt.toFixed(2)}，已存入余额。`, "🧧 抢到红包啦！");
+            if (window.pandaAlert) window.pandaAlert(`手气不错！你抢到了红包：¥${myAmt.toFixed(2)}，已存入余额。`, "🧧 抢到红包啦！");
         } else if (rp.records.length === 0) {
             if (window.pandaAlert) return window.pandaAlert("这个红包还没人去抢...", "红包详情");
             return alert("红包还没有被领取哦~");
@@ -24258,7 +24730,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         rp.records.forEach(r => { if (parseFloat(r.money) > maxMoney) { maxMoney = parseFloat(r.money); luckyKing = r.name; } });
         
         let detailHtml = `<div style="font-size:32px; color:#FA9D3B; margin-bottom:10px;">🧧</div>
-                          <div style="font-weight:900; font-size:18px; margin-bottom:4px; color:#111;">${rp.title}</div>
+                          <div style="font-weight:900; font-size:18px; margin-bottom:4px; color:#111;">${escapeHtml(rp.title)}</div>
                           <div style="color:#888; font-size:12px; margin-bottom:20px;">共 ${rp.count} 个红包，已领 ${rp.records.length} 个</div>
                           <div style="text-align:left; background:#f9f9f9; border-radius:12px; padding:15px; max-height:250px; overflow-y:auto; border:1px solid #eee;">`;
         
@@ -24266,7 +24738,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             let isKing = (rp.rpType === 'lucky' && r.name === luckyKing && rp.records.length > 1) ? '<span style="color:#FA9D3B; font-size:11px; font-weight:900; float:right; background:#FFF3E0; padding:2px 6px; border-radius:10px;">👑 手气王</span>' : '';
             detailHtml += `
                 <div style="padding:12px 0; border-bottom:1px dashed #EAEAEA; display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-weight:bold; color:#333; font-size:15px;">${r.name}</span>
+                    <span style="font-weight:bold; color:#333; font-size:15px;">${escapeHtml(r.name)}</span>
                     <span><span style="font-weight:900; color:#111; font-size:16px;">¥${r.money}</span> ${isKing}</span>
                 </div>`;
         });
@@ -25211,27 +25683,6 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         else if (typeof window.triggerCharReply === 'function') window.triggerCharReply(true);
     };
 
-    window.showIncomingCall = function() {
-        let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if(!s) return;
-        const nameEl = document.getElementById('incomingName'), avtEl = document.getElementById('incomingAvt'), bgEl = document.getElementById('incomingBg'), overlay = document.getElementById('incomingOverlay');
-        if(nameEl) nameEl.innerText = s.name;
-        if(avtEl) avtEl.src = s.avatar;
-        if(bgEl) bgEl.style.backgroundImage = `url(${s.avatar})`;
-        if(overlay) overlay.classList.add('active');
-        if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]); 
-    };
-
-    window.acceptCall = function() {
-        const overlay = document.getElementById('incomingOverlay'); if(overlay) overlay.classList.remove('active');
-        if (typeof window.startCall === 'function') window.startCall();
-    };
-
-    window.declineCall = function() {
-        const overlay = document.getElementById('incomingOverlay'); if(overlay) overlay.classList.remove('active');
-        if (typeof window.pushMsg === 'function') window.pushMsg({sys: '已拒绝通话'});
-    };
 
 
     /* =================================================================
@@ -25346,154 +25797,6 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         }
     };
 
-
-    /* =================================================================
-       📞 第三部分：电话死锁终极镇压器 (修复了马甲名字不显示的问题)
-    ================================================================= */
-        window.startCall = function() {
-        let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if(!s) return;
-        
-        window.currentMode = 'call';
-        document.getElementById('callName').innerText = s.name;
-        document.getElementById('callAvt').src = s.avatar;
-        document.getElementById('callBg').style.backgroundImage = `url(${s.avatar})`;
-        document.getElementById('callOverlay').classList.add('active');
-        
-
-        const capText = document.getElementById('captionText');
-        const capSpk = document.getElementById('captionSpeaker');
-        if(capText) capText.innerHTML = '';
-        if(capSpk) { capSpk.style.display = 'block'; capSpk.innerText = '语音接通中...'; }
-        window.tempCallMemory = []; 
-
-        window.callSeconds = 0;
-        document.getElementById('callTimer').innerText = "00:00";
-        if(window.callTimerInt) clearInterval(window.callTimerInt);
-        window.callTimerInt = setInterval(() => {
-            window.callSeconds++;
-            const min = Math.floor(window.callSeconds / 60).toString().padStart(2, '0');
-            const sec = (window.callSeconds % 60).toString().padStart(2, '0');
-            document.getElementById('callTimer').innerText = `${min}:${sec}`;
-        }, 1000);
-    };
-
-    window.endCall = function() {
-        console.log("☎️ 触发强力挂断...");
-        const overlay = document.getElementById('callOverlay'); if(overlay) overlay.classList.remove('active');
-        if(window.callTimerInt) clearInterval(window.callTimerInt);
-        
-        if(window.pandaCallAudio) { window.pandaCallAudio.pause(); window.pandaCallAudio.src = ''; }
-        if(window.recognition && window.isListening) { window.isListening = false; window.recognition.stop(); }
-        const micBtn = document.getElementById('toggleMicBtn'); if(micBtn) micBtn.classList.remove('mic-active');
-
-        let min = Math.floor((window.callSeconds || 0) / 60).toString().padStart(2, '0');
-        let sec = ((window.callSeconds || 0) % 60).toString().padStart(2, '0');
-        
-        // 挂断前把通话记忆写入聊天历史
-if (window.tempCallMemory && window.tempCallMemory.length > 0 && window.callSeconds > 3) {
-    let _sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-    const _cs = (window.sessions || []).find(x => String(x.id) === String(_sid));
-    if (_cs) {
-        window.tempCallMemory.forEach(function(m) {
-            if (m.content && m.content.trim()) {
-                _cs.history.push({ side: m.role === 'user' ? 'me' : 'other', type: 'text', content: '[通话中] ' + m.content, mode: 'chat', timestamp: Date.now() });
-            }
-        });
-        if (typeof window.saveSessions === 'function') window.saveSessions();
-    }
-}
-window.tempCallMemory = [];
-window.currentMode = 'chat';
-if(typeof currentMode !== 'undefined') currentMode = 'chat';
-        
-        if (window.callSeconds < 2) {
-
-            if(window.pushMsg) window.pushMsg({sys: `已取消`});
-            // 触发秒挂抓包联动！
-            setTimeout(() => {
-                let hangupPrompt = `[系统最高红线突发事件：玩家刚刚拨通了你的语音电话，但没响两秒就立刻“秒挂”了！
-                你看着屏幕上的“通话已取消”，请根据你的性格立刻发微信询问！
-                （例如：“怎么打来又挂了？不小心碰到的？”、“说话，是不是遇到什么危险了？”、“撩完就跑？”）
-                直接输出台词！]`;
-                if (typeof window.triggerCharReply === 'function') window.triggerCharReply(true, hangupPrompt);
-            }, 2000);
-        } else {
-            if(window.pushMsg) window.pushMsg({sys: `通话时长 ${min}:${sec}`});
-        }
-    };
-
-        window.sendCallMsg = async function() {
-        const input = document.getElementById('callInput');
-        const val = input ? input.value.trim() : '';
-        if(!val) return;
-        if(input) input.value = '';
-        
-        let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if(!s) return;
-
-        // 🟢 修复核心：精准读取局部绑定或全局启动的马甲，彻底干掉假“我”！
-        let myName = "我";
-        try {
-            let meData = window.mySettings || JSON.parse(localStorage.getItem('panda_me')||'{}');
-            myName = meData.name || "我";
-            let ps = JSON.parse(localStorage.getItem('panda_persona')||'[]');
-            
-            if (s.userPersonaId !== undefined && s.userPersonaId !== null && s.userPersonaId !== "") {
-                if (ps[s.userPersonaId]) myName = ps[s.userPersonaId].name; // 优先读取单聊里指定的马甲
-            } else if (meData.activePersonaId !== undefined && meData.activePersonaId !== null) {
-                if (ps[meData.activePersonaId]) myName = ps[meData.activePersonaId].name; // 如果没指定，查灵动岛是否挂了马甲
-            }
-        } catch(e){}
-
-        if(window.showCaption) window.showCaption(myName, val);
-        window.tempCallMemory.push({role: 'user', content: val});
-
-        const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
-        if(!api.key) return;
-
-        let msgs = [{role: 'system', content: `你是${s.name}。(${s.prompt})。\n【核心指令】：我们在打语音电话！\n1. 只能输出嘴里说出的话，口语化！\n2. 绝对禁止输出任何括号、旁白、动作描写！\n3. 限制在20个字以内！`}];
-        
-        s.history.slice(-8).forEach(m => {
-            if(m.content && !m.sys) msgs.push({role: m.side==='me'?'user':'assistant', content: m.content.replace(/<[^>]*>/g, '')});
-        });
-        window.tempCallMemory.forEach(m => msgs.push(m)); 
-
-        let pureFetchIframe2 = null;
-        try {
-            let endpoint = api.url.trim().replace(/\/+$/, '');
-            if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
-            
-            pureFetchIframe2 = document.createElement('iframe'); 
-            pureFetchIframe2.style.display = 'none';
-            document.body.appendChild(pureFetchIframe2);
-
-            const res = await pureFetchIframe2.contentWindow.fetch(endpoint, {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-                body: JSON.stringify({ model: api.model, messages: msgs, temperature: 0.9 })
-            });
-            
-            const data = await res.json();
-            
-            document.body.removeChild(pureFetchIframe2);
-            pureFetchIframe2 = null;
-
-            let reply = data.choices[0].message.content.replace(/（.*?）|\(.*?\)|\[.*?\]|\*.*?\*/g, '').trim();
-
-            if(window.showCaption) window.showCaption(s.name, reply);
-            window.tempCallMemory.push({role: 'assistant', content: reply});
-            
-            // ✂️ 旧版容易重叠的 TTS 触发器已删除，统一交给上面第二个函数处理
-
-        } catch(e) {
-            if (pureFetchIframe2 && pureFetchIframe2.parentNode) {
-                document.body.removeChild(pureFetchIframe2);
-            }
-            if(window.showCaption) window.showCaption("系统", "信号中断...");
-        }
-    };
 
 })();
 </script>
