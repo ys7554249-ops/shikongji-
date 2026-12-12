@@ -1861,6 +1861,7 @@ setTimeout(() => { window.renderDesktopWidgets(); window.applyCustomIcons(); }, 
         try { window.sessions = JSON.parse(localStorage.getItem('panda_sessions')) || []; } catch(e){ console.error(e); }
         if(window.sessions.length === 0) window.sessions = [{"id":"bot","type":"single","name":"助手","avatar":"","history":[]}];
 var sessions = window.sessions; // 兼容旧代码
+        window.sessions.forEach(s => { if (s) delete s.isCompressing; });
 
         // 当前聊天会话 ID
         var currentSessionId = null;
@@ -1932,7 +1933,67 @@ if (apiSettings.temp > 2) {
 let apiPresets = PandaStore.get('panda_api_presets', []);
 
         let currentMode = 'chat'; 
-        let selectedMsgIndex = -1; 
+        let selectedMsgIndex = -1;
+        // 消息菜单和多选共用稳定标识。原有 id 留给语音、图片等占位消息。
+        const ChatLog = (() => {
+            const epochs = new WeakMap();
+            let selected = null, serial = 0;
+            const prefix = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+            function id(m) {
+                if (!/^m-[a-z0-9-]+$/.test(m.logId || '')) m.logId = `m-${prefix}-${++serial}`;
+                return m.logId;
+            }
+            const active = () => window.sessions.find(s => String(s.id) === String(currentSessionId));
+            const lane = m => m.mode === 'novel' ? 'novel' : 'chat';
+            const view = () => document.getElementById('novelBox') ? 'novel' : 'chat';
+            function isVisible(s, mode) {
+                return s && active() === s && currentMode === mode && (mode === 'call' ||
+                    !!document.getElementById(mode === 'novel' ? 'novelBox' : 'chatBox'));
+            }
+            function refresh(s, mode) {
+                if (!isVisible(s, mode)) return;
+                if (mode === 'novel') renderNovelContent();
+                else if (mode === 'chat') renderChatRoom();
+            }
+            function invalidate(s, mode) {
+                const state = epochs.get(s) || {};
+                for (const key of mode ? [mode] : ['chat','novel','call']) state[key] = {};
+                epochs.set(s, state);
+            }
+            function capture(s, mode) {
+                const token = epochs.get(s)?.[mode];
+                const valid = () => window.sessions.includes(s) && token === epochs.get(s)?.[mode];
+                return {s, mode, valid, visible: () => valid() && isVisible(s, mode)};
+            }
+            function leaveSelection() {
+                selected = null;
+                selectedMsgIndex = -1;
+                document.getElementById('msgMenu')?.classList.remove('active');
+                if (document.body.classList.contains('is-select-mode')) window.cancelBatchDelete?.();
+            }
+            function select(index, el) {
+                const s = active();
+                if (!s) return false;
+                const mid = el?.closest('.msg-row')?.dataset.mid;
+                const target = mid ? s.history.find(m => m.logId === mid) : s.history[index];
+                if (!target || lane(target) !== view()) return false;
+                selected = {target, scope: capture(s, view())};
+                selectedMsgIndex = s.history.indexOf(target);
+                return true;
+            }
+            function selectedIndex() {
+                if (!selected?.scope.visible()) return -1;
+                return selected.scope.s.history.indexOf(selected.target);
+            }
+            return {id, active, lane, view, isVisible, refresh, invalidate, capture, leaveSelection, select, selectedIndex};
+        })();
+        const chatHints = new WeakMap();
+        function queueChatHint(s, text) {
+            if (!s) return;
+            const hints = chatHints.get(s) || [];
+            hints.push({msg: s.history[s.history.length - 1], text});
+            chatHints.set(s, hints);
+        }
         let callTimerInt = null, callSeconds = 0;
 
 
@@ -1948,6 +2009,7 @@ let apiPresets = PandaStore.get('panda_api_presets', []);
 
     // 当前已经进入 App：直接退出 App
     if (app && app.classList.contains('open')) {
+        ChatLog.leaveSelection();
     app.classList.remove('open');
     app.innerHTML = '';
 
@@ -2124,7 +2186,7 @@ function escapeHtml(str) {
                         <div style="margin-top:10px;text-align:center"><span style="color:#007AFF;font-size:13px;cursor:pointer" onclick="saveToPreset()"><svg class="hw-icon" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> 存为预设</span></div>
                     </div>
                     <div class="set-card">
-                        <div class="set-row"><label class="set-label">记忆条数限制</label><input class="set-input" id="apiLimit" type="number" value="${apiSettings.limit}" placeholder="默认 500"><div style="font-size:10px;color:#999;margin-top:5px">AI 只能记住最近 N 条记录，输入 9999 即为无限 (消耗Token)。</div></div>
+                        <div class="set-row"><label class="set-label">记忆条数限制</label><input class="set-input" id="apiLimit" type="number" value="${apiSettings.limit}" placeholder="默认 500"><div style="font-size:10px;color:#999;margin-top:5px">聊天请求读取最近 N 条消息。自动摘要单独保存，保留聊天原文。条数越大，消耗越多。</div></div>
                         <div style="height:10px"></div>
                         <div class="set-row"><div class="range-wrap"><label class="set-label" style="width:100px">活跃度 (Temp)</label><span id="tempVal" style="font-weight:bold">${apiSettings.temp}</span></div><input type="range" id="apiTemp" min="0" max="2" step="0.1" value="${apiSettings.temp}" oninput="document.getElementById('tempVal').innerText=this.value"></div>
                         <button class="set-btn btn-primary" onclick="saveSettings(true)" style="width:100%;margin-top:10px"><svg class="hw-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:#fff"><polyline points="20 6 9 17 4 12"/></svg> 保存全部设置</button>
@@ -2276,6 +2338,7 @@ function escapeHtml(str) {
 
 
             function renderWeChatMain() {
+        ChatLog.leaveSelection();
         currentSessionId = null; chatState=0; let contentHtml = ''; let headerHtml = '';
         
         // 🔮 微信分身核心：过滤出属于当前马甲的通讯录和朋友圈
@@ -2769,7 +2832,13 @@ else if (weChatTab === 'discover') {
         function saveMe(){ localStorage.setItem('panda_me', JSON.stringify(mySettings)); }
         function enterChatRoom(id) { 
     try { 
-        currentSessionId = String(id); chatState = 1; currentMode = 'chat'; 
+        ChatLog.leaveSelection();
+        currentSessionId = String(id); chatState = 1; currentMode = 'chat';
+        if (String(window.lastActiveSessionId) !== String(id)) {
+            window.clearQuote?.();
+            const input = document.getElementById('msgIn');
+            if (input) input.value = '';
+        }
         window.lastActiveSessionId = String(id); // 记录最后在跟谁聊
         
         // 强制把底层 html 与 body 底色同步为聊天界面底色，防止失焦缩放露出桌面底色
@@ -2793,45 +2862,43 @@ else if (weChatTab === 'discover') {
         
 
         // --- 消息菜单操作 (后悔药) ---
-        function openMsgOptions(idx) {
-            selectedMsgIndex = idx;
-            document.getElementById('msgMenu').classList.add('active');
+        function openMsgOptions(idx, el) {
+            if (ChatLog.select(idx, el)) document.getElementById('msgMenu').classList.add('active');
         }
 
-        /* ============ 🗑️ 消息菜单操作 (修复版：兼容剧情模式刷新) ============ */
         function menuAction(type) {
-            const s = sessions.find(x => String(x.id) === String(currentSessionId));
-            if (!s || selectedMsgIndex === -1) return;
-
-            // 0. 单条直接删除（微信 / 线下剧场通用）
+            const s = ChatLog.active();
+            selectedMsgIndex = ChatLog.selectedIndex();
+            if (!s || selectedMsgIndex < 0) return ChatLog.leaveSelection();
+            const target = s.history[selectedMsgIndex];
+            const scope = ChatLog.capture(s, ChatLog.view());
             if (type === 'delete') {
-                const _doDelete = () => {
-                    s.history.splice(selectedMsgIndex, 1);
-                    saveSessions();
-                    if (document.getElementById('novelBox')) {
-                        if (typeof renderNovelContent === 'function') renderNovelContent();
-                    } else if (typeof renderChatRoom === 'function') {
-                        renderChatRoom();
+                const remove = ok => {
+                    if (!ok || !scope.visible()) return;
+                    const index = s.history.indexOf(target);
+                    if (index >= 0) {
+                        s.history.splice(index, 1);
+                        saveSessions();
                     }
-                    document.getElementById('msgMenu').classList.remove('active');
+                    ChatLog.leaveSelection();
+                    ChatLog.refresh(s, scope.mode);
                 };
-                if (window.pandaConfirm) window.pandaConfirm('删除这条消息？', '删除消息').then(ok => { if (ok) _doDelete(); });
-                else if (confirm('删除这条消息？')) _doDelete();
-                return;
+                if (window.pandaConfirm) return Promise.resolve(window.pandaConfirm('删除这条消息？', '删除消息')).then(remove);
+                return remove(confirm('删除这条消息？'));
             }
 
             // 1. 执行撤回
             if (type === 'revoke') {
 
-  const _revoked = s.history[selectedMsgIndex] || {};
-  s.history[selectedMsgIndex] = { sys: '你撤回了一条消息', mode: _revoked.mode, side: _revoked.side };
+                const notice = {sys: '你撤回了一条消息', mode: target.mode, side: target.side};
+                s.history[selectedMsgIndex] = notice;
                 // 触发撤回抓包联动！
                 setTimeout(() => {
                     let revokePrompt = `[系统最高红线突发事件：玩家刚刚发出一条消息，但又立刻“撤回”了！你眼睁睁看着屏幕上的字变成了“你撤回了一条消息”。
                     请根据你的性格，立刻发微信追问玩家！
                     （例如：“撤回了什么？我看到了哦”、“干嘛撤回，有什么是我不能听的吗？”、“手滑了？”）
                     直接输出你要发在微信里的话，绝不要带括号动作描写！]`;
-                    if (typeof window.triggerCharReply === 'function') window.triggerCharReply(true, revokePrompt);
+                    if (scope.visible() && s.history.includes(notice) && typeof window.triggerCharReply === 'function') window.triggerCharReply(true, revokePrompt);
                 }, 1500);
             }
             // 🌟 执行微信翻译功能（免费 MyMemory 优先 → API 兜底）
@@ -2913,7 +2980,8 @@ else if (weChatTab === 'discover') {
         function enterNovelMode() {
             const s = sessions.find(x => String(x.id) === String(currentSessionId)); 
             if(!s) return;
-            currentMode = 'novel';
+        ChatLog.leaveSelection();
+            currentMode = window.currentMode = 'novel';
             
             // 💡 修复1：彻底撕掉原来 85% 的屎黄色遮罩，让高清壁纸 100% 显露！
             const bgStyle = s.novelBg 
@@ -3050,7 +3118,7 @@ function renderNovelContent() {
         let idx = item.originalIdx;
         
         if (msg.type === 'mind' || msg.sys) {
-            return `<div class="msg-row sys-row" data-index="${idx}" style="margin:20px 0; display:flex; justify-content:center;"><span style="font-size:12px; color:#888; background:rgba(0,0,0,0.05); padding:4px 12px; border-radius:12px; max-width:100%; word-break:break-word;">${msg.content || msg.sys}</span></div>`;
+            return `<div class="msg-row sys-row" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin:20px 0; display:flex; justify-content:center;"><span style="font-size:12px; color:#888; background:rgba(0,0,0,0.05); padding:4px 12px; border-radius:12px; max-width:100%; word-break:break-word;">${msg.content || msg.sys}</span></div>`;
         }
 
         const isMe = msg.side === 'me'; 
@@ -3074,12 +3142,12 @@ function renderNovelContent() {
         }
 
         return `
-        <div class="msg-row ${isMe ? 'me' : ''}" data-index="${idx}" style="margin-bottom: 20px; display: flex; align-items: flex-start; gap: 10px; flex-direction: ${isMe ? 'row-reverse' : 'row'};">
+        <div class="msg-row ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin-bottom: 20px; display: flex; align-items: flex-start; gap: 10px; flex-direction: ${isMe ? 'row-reverse' : 'row'};">
             <img class="msg-ava" src="${ava}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex-shrink:0;">
             <div style="display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'}; max-width: 80%;">
                     <div style="font-size:12px; color:#888; margin-bottom:4px; padding:0 4px;">${senderName}</div>
                 <!-- 气泡主体，强制应用美化中心的最高权限皮肤 -->
-                <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx})">${contentHtml}</div>
+                <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx}, this)">${contentHtml}</div>
             </div>
         </div>`;
 
@@ -3179,7 +3247,7 @@ window.pushMsg = function(msg) {
     // --- 2. 寻找会话目标 ---
     let sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : window.lastActiveSessionId;
     let mode = typeof currentMode !== 'undefined' ? currentMode : 'chat';
-    let realSessionId = msg.targetSessionId || sid || window.lastActiveSessionId;
+    let realSessionId = msg.targetSessionId ?? sid ?? window.lastActiveSessionId;
     
     let globalSessions = typeof sessions !== 'undefined' ? sessions : (window.sessions || []);
     const s = globalSessions.find(x => String(x.id) === String(realSessionId));
@@ -3245,11 +3313,11 @@ window.pushMsg = function(msg) {
                 } else {
                     // 如果抽走翻译后变成了空壳，说明被标点切断了！
                     // 💥 修复：直接找回上一句聊天（兼容文本和语音！），把翻译贴给它！
-                    let lastMsg = s.history.slice().reverse().find(m => m.side === 'other' && (m.type === 'text' || m.type === 'voice'));
+                    let lastMsg = s.history.slice().reverse().find(m => m.mode === msg.mode && m.side === 'other' && (m.type === 'text' || m.type === 'voice'));
                     if (lastMsg) {
                         lastMsg.translation = translation;
                         if (typeof window.saveSessions === 'function') window.saveSessions();
-                        if (typeof window.renderChatRoom === 'function') window.renderChatRoom(); // 强制刷新一下屏幕
+                        ChatLog.refresh(s, msg.mode);
                     }
                     return; // 💥 彻底摧毁空壳气泡，阻断后续上屏
                 }
@@ -3259,6 +3327,7 @@ window.pushMsg = function(msg) {
     }
 
     // --- 5. 存入历史记录 ---
+    ChatLog.id(msg);
     s.history.push(msg);
 
     // 👇👇👇 新增：群聊互相 @ 与防破产熔断机制 👇👇👇
@@ -3290,7 +3359,7 @@ window.pushMsg = function(msg) {
                     // 限制连招不超过 4 条
                     if (consecutiveAI < 4) {
                         setTimeout(() => {
-                            if (typeof window.triggerCharReply === 'function') {
+                            if (ChatLog.isVisible(s, msg.mode || 'chat') && typeof window.triggerCharReply === 'function') {
                                 // 吵到第3句时，强行逼他们艾特玩家求评理
                                 let extraPrompt = consecutiveAI >= 3 
                                     ? `你们已经吵了好几句了！请在这次回复中【主动 @玩家(也就是我)】让我来评评理，或者向我撒娇告状！绝对不要再 @其他的NPC了！` 
@@ -3631,32 +3700,43 @@ window.rollDiceGame = function() {
                 
         
 
-        /* ============ 🔄 强力重回 (撤回对方所有连续消息) ============ */
-        function reReply() { 
-            const s = sessions.find(x => String(x.id) === String(currentSessionId)); 
-            if (!s) return;
-
-            // 核心修改：只要最后一条消息是“对方(other)”发的，就一直删
-            // 直到遇到“我(me)”的消息，或者删光了为止
-            while (s.history.length > 0) {
-                const lastIndex = s.history.length - 1;
-                
-                if (s.history[lastIndex].side === 'other') {
-                    s.history.pop(); 
-                } else {
-                    break; 
-                }
+        function reReply() {
+            const s = ChatLog.active(), mode = ChatLog.view();
+            if (!ChatLog.isVisible(s, mode)) return;
+            const remove = new Set();
+            for (let i = s.history.length - 1; i >= 0; --i) {
+                const m = s.history[i];
+                if (ChatLog.lane(m) !== mode) continue;
+                if (m.side !== 'other' || m.sys || m.mode === 'call') break;
+                remove.add(m);
             }
-
-            saveSessions(); 
-            
-            if (currentMode === 'novel') renderNovelContent(); 
-            else renderChatRoom(); 
-            
-            setTimeout(() => triggerCharReply(), 500); 
+            ChatLog.invalidate(s, mode);
+            const scope = ChatLog.capture(s, mode);
+            if (remove.size) {
+                s.history = s.history.filter(m => !remove.has(m));
+                saveSessions();
+            }
+            ChatLog.refresh(s, mode);
+            // 与当前角色同步发起，避免延时回调跟着页面跑到其他联系人。
+            if (scope.visible()) return triggerCharReply();
         }
 
-        function clearChat() { const s=sessions.find(x=>x.id==currentSessionId); s.history=[]; saveSessions(); if(currentMode==='novel') renderNovelContent(); else renderChatRoom(); }
+        async function clearChat() {
+            const s = ChatLog.active(), mode = ChatLog.view();
+            if (!ChatLog.isVisible(s, mode)) return;
+            const scope = ChatLog.capture(s, mode);
+            const rows = new Set(s.history.filter(m => ChatLog.lane(m) === mode));
+            if (!rows.size) return;
+            const label = mode === 'novel' ? '线下剧情' : '微信聊天';
+            const tip = `确定清空当前联系人的 ${rows.size} 条${label}记录吗？另一模式的记录和记忆库会保留。清空后无法撤销。`;
+            const ok = window.pandaConfirm ? await window.pandaConfirm(tip, `清空${label}`) : confirm(tip);
+            if (!ok || !scope.visible()) return;
+            ChatLog.invalidate(s, mode);
+            s.history = s.history.filter(m => !rows.has(m));
+            ChatLog.leaveSelection();
+            saveSessions();
+            ChatLog.refresh(s, mode);
+        }
         
         // ⬇️⬇️⬇️ 替换后的真·读心术函数 ⬇️⬇️⬇️
                 async function showMind() {
@@ -3667,7 +3747,9 @@ window.rollDiceGame = function() {
                 return;
             }
 
-            pushMsg({side:'other', type:'mind', content:'( <svg class="hw-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg> 正在窥探内心... )'});
+            const scope = ChatLog.capture(s, ChatLog.view());
+            const pending = {targetSessionId: s.id, mode: scope.mode, side: 'other', type: 'mind', content:'( 正在窥探内心... )'};
+            pushMsg(pending);
             toggleFunc(); 
 
             const prompt = `【指令】请生成一段 ${s.name} 此时此刻的【内心独白】。
@@ -3714,103 +3796,124 @@ window.rollDiceGame = function() {
                 
                 let content = json.choices[0].message.content.trim();
 
-                s.history.pop(); 
-                pushMsg({side:'other', type:'mind', content: content});
-
+                pending.content = content;
             } catch(e) {
-                s.history.pop();
-                pushMsg({side:'other', type:'mind', content: `( 读心失败: ${e.message} )`});
+                pending.content = `( 读心失败: ${e.message} )`;
             }
+            if (!scope.valid() || !s.history.includes(pending)) return;
+            saveSessions();
+            ChatLog.refresh(s, scope.mode);
         }
 
         
-// ================== 🧠 核心架构：原生自动记忆压缩引擎 ==================
+// 自动摘要与手写记忆分开存放。进度锚定最后一条已总结的消息，运行锁只留在内存。
+const memoryJobs = new WeakSet();
+function recallMemory(s) {
+    const notes = String(s.memory || '');
+    const excerpt = notes.length > 6000 ? notes.slice(0, 3000) + '\n[中段已省略]\n' + notes.slice(-3000) : notes;
+    return [excerpt, s.autoMemory && `【历史自动摘要，以手写设定和近期对话为准】\n${s.autoMemory}`].filter(Boolean).join('\n');
+}
+function memoryText(m) {
+    let body = String(m.sys || m.content || m.text || '');
+    if (m.type === 'img') body = '[图片]';
+    else if (m.type === 'redpacket') body = '[转账]';
+    else body = body.replace(/<[^>]*>/g, '').trim();
+    if (!body || body === 'undefined') return '';
+    return `${m.mode === 'novel' ? '线下' : '微信'} ${m.sys ? '系统' : m.side === 'me' ? '玩家' : m.senderName || '角色'}: ${body}`;
+}
+function readSummary(json) {
+    const choice = json?.choices?.[0];
+    const text = choice?.message?.content;
+    if (json?.error || typeof text !== 'string' || !text.trim() || choice.finish_reason === 'length' || choice.finish_reason === 'content_filter') {
+        throw new Error('没有收到完整摘要，已保留原记忆和聊天记录。');
+    }
+    return text.trim();
+}
 window.autoCompressMemory = async function(sessionId) {
-    let globalSessions = typeof sessions !== 'undefined' ? sessions : (window.sessions || []);
-    const s = globalSessions.find(x => String(x.id) === String(sessionId));
-    if(!s || !s.history) return;
-
+    const s = window.sessions.find(x => String(x.id) === String(sessionId));
+    if (!s || !Array.isArray(s.history) || memoryJobs.has(s)) return;
+    delete s.isCompressing; // 兼容旧版在请求时刷新留下的锁
     const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
-    if(!api.key) return;
-
-    // 1. 设置阈值：读取你在设置里填的“记忆条数限制”(比如 50)。
-    // 意思是：等历史记录涨到 60 条时触发压缩，然后截断只保留最后的 20 条，给 API 极限减负。
-    const limit = parseInt(api.limit) || 50; 
-    const THRESHOLD = limit + 10;
-    const KEEP_LATEST = 20;
-
-    // 如果没超载，或者正在压缩中，就不管它，直接退出
-    if (s.history.length <= THRESHOLD) return; 
-    if (s.isCompressing) return; 
-    
-    s.isCompressing = true;
-    console.log(`🧠 [记忆引擎] 历史记录超载 (${s.history.length}条)，启动后台静默压缩...`);
-
-    // 2. 取出要被截断抛弃的那些旧对话，准备拿去给 AI 总结
-    const toCompress = s.history.slice(0, s.history.length - KEEP_LATEST);
-    
-    // 净化文本，剥离 HTML（你的系统有红包、图片等卡片，不能让 AI 看到乱码）
-    const cleanHistory = toCompress.map(m => {
-        let text = m.content || m.text || '';
-        if (typeof text !== 'string') text = String(text);
-        text = text.replace(/<[^>]*>/g, '').trim(); 
-        if (m.type === 'img') text = '[图片]';
-        if (m.type === 'voice') text = '[语音]';
-        if (!text || text === 'undefined') return '';
-        let speaker = m.side === 'me' ? '玩家' : (m.senderName || s.name);
-        return `${speaker}: ${text}`;
-    }).filter(t => t).join('\n');
-
-    // 3. 构建无废话的提取 Prompt：覆盖式整合，防止记忆无限堆叠
-    const prompt = `你是潜意识记忆整理中枢。请把【已有记忆】和【新增对话】合并成一份新的潜意识备忘录，覆盖式整合，绝不要简单拼接，也绝不要遗漏关键信息。
-【已有记忆】：
-${s.memory || '无'}
-【新增对话】：
-${cleanHistory}
-
-要求：
-1. 只保留对后续剧情有影响的干货：剧情进展、玩家状态变化、感情发展、核心伏笔、未完成的约定与冲突。
-2. 用客观第三人称，整份备忘录不超过 500 字。
-3. 必须严格按以下4行输出，行首固定标签，不能少行也不能多行：
-【剧情】...
-【关系】...
-【伏笔】...
-【待办】...
-4. 直接输出正文，不要 Markdown、不要解释、不要“好的”。`;
-
+    if (!api.key) return;
+    const limit = Math.max(1, parseInt(api.limit) || 500);
+    if (s.history.length <= limit + 10) return;
+    const start = s.memoryThrough ? s.history.findIndex(m => m.logId === s.memoryThrough) + 1 : 0;
+    if (s.history.length - start <= limit + 10) return;
+    // 给新对话留出窗口。请求中追加的消息留给后续批次，绝不截断 history。
+    const end = Math.min(start + 500, s.history.length - Math.min(20, limit));
+    const batch = s.history.slice(start, end);
+    const text = batch.map(memoryText).filter(Boolean).join('\n');
+    if (!text) return;
+    const anchor = ChatLog.id(batch[batch.length - 1]);
+    const oldSummary = s.autoMemory;
+    const scope = ChatLog.capture(s, 'chat');
+    const prompt = `请将已有自动摘要与本批对话合成一份不超过 500 字的中文备忘录。保留剧情、关系、伏笔和待办，注明线上与线下的区别。只输出备忘录正文。\n【已有自动摘要】\n${oldSummary || '无'}\n【新增对话】\n${text}`;
+    memoryJobs.add(s);
     try {
         let endpoint = api.url.trim().replace(/\/+$/, '');
         if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
-
         const res = await fetch(endpoint, {
-            method: 'POST',
+            method: 'POST', memoryRequest: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-            body: JSON.stringify({
-                model: api.model,
-                messages: [{role: "user", content: prompt}],
-                temperature: 0.4
-            })
+            body: JSON.stringify({model: api.model, messages: [{role: 'user', content: prompt}], temperature: 0.4})
         });
-        
-        const json = await res.json();
-        if(json.error) throw new Error(json.error.message);
-        const summary = json.choices[0].message.content.trim();
-        
-        // 👇 覆盖式更新：用整合后的新备忘录替换旧记忆，记忆永不无限膨胀
-        s.memory = summary.slice(0, 1200);
-
-        s.history = s.history.slice(-KEEP_LATEST); 
-
-        
-        if(typeof window.saveSessions === 'function') window.saveSessions();
-        console.log(`🧠 [记忆引擎] 压缩完成！AI 大脑已更新，旧数据已被清理释放。`);
-
-    } catch(e) {
-        console.error("🧠 [记忆引擎] 压缩失败: ", e);
+        if (!res.ok) throw new Error('摘要请求失败 ' + res.status);
+        const summary = readSummary(await res.json());
+        if (summary.length > 1200 || !scope.valid() || s.autoMemory !== oldSummary) return;
+        if (!batch.every((m, i) => s.history[start + i] === m) || batch.map(memoryText).filter(Boolean).join('\n') !== text) return;
+        s.autoMemory = summary;
+        s.memoryThrough = anchor;
+        refreshAutoMemory(s);
+        saveSessions();
+    } catch (err) {
+        console.warn('自动摘要未更新，已保留原始聊天记录。', err);
     } finally {
-        s.isCompressing = false; // 解除锁定
+        memoryJobs.delete(s);
     }
 };
+
+// 同一编辑框可以服务不同联系人。异步任务只更新原会话，不从界面取回其他角色的值。
+const manualJobs = new WeakSet();
+let memoryOwner = null;
+function ownsMemoryPanel(s) {
+    return memoryOwner === s && ChatLog.active() === s && document.getElementById('memoryPanelModal')?.classList.contains('active');
+}
+function refreshAutoMemory(s) {
+    if (!ownsMemoryPanel(s)) return;
+    const info = document.getElementById('autoMemoryText');
+    info.textContent = s.autoMemory || '尚未生成自动摘要。';
+    const btn = document.getElementById('btnAiSummary');
+    btn.disabled = manualJobs.has(s);
+    btn.textContent = btn.disabled ? '正在提炼本角色的记忆…' : '✨ 提炼最近的聊天与线下剧情';
+}
+function bindMemoryEditor(box, s) {
+    box.ownerSession = s;
+    box.initialMemory = String(s.memory || '');
+    box.value = box.initialMemory;
+}
+function saveMemoryEditor(box, s) {
+    if (!box || box.ownerSession !== s) return true;
+    if (box.value === box.initialMemory) return true;
+    if (box.initialMemory !== String(s.memory || '')) {
+        window.pandaAlert?.('记忆已在其他地方更新。请先复制你的编辑，再重新打开记忆库核对。');
+        return false;
+    }
+    s.memory = box.value.trim();
+    box.initialMemory = s.memory;
+    return true;
+}
+function appendManualMemory(s, section) {
+    const before = String(s.memory || '');
+    const add = text => text.trim() ? text + '\n\n' + section : section;
+    s.memory = add(before);
+    for (const id of ['memoryPanelText', 'charMemory']) {
+        const box = document.getElementById(id);
+        if (box?.ownerSession !== s || box.initialMemory !== before) continue;
+        box.value = add(box.value);
+        box.initialMemory = s.memory;
+    }
+    saveSessions();
+}
 // =========================================================================
 
 
@@ -7626,8 +7729,10 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
         pushMsg({side:'me', type:'img', content: imgUrl.trim()});
         closeModal('stickerModal');
         // 不自动触发 AI，把表情含义暂存，随下一条消息一起带给 AI
+        const recipient = ChatLog.active();
+        if (!recipient) return;
         const aiPrompt = meaning ? '[玩家刚发了一个表情，含义是：' + meaning + ']' : '[玩家刚发了一个表情]';
-        window.pendingGiftPrompt = (window.pendingGiftPrompt ? window.pendingGiftPrompt + '\n' : '') + aiPrompt;
+        queueChatHint(recipient, aiPrompt);
     };
 
 
@@ -11952,7 +12057,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
 <script>
 (function() {
     // --- 1. 赋予三大外挂“精准识别发件人”的能力 (彻底移除有毒的 window. 前缀) ---
-            window.generateAndSendImage = async function(session, imgPrompt, specificSender = undefined) {
+            window.generateAndSendImage = async function(session, imgPrompt, specificSender = undefined, scope = ChatLog.capture(session, 'chat')) {
         // 👇 插入这一段核心防线：如果生图开关没开，绝对不画！
         let imgSet = JSON.parse(localStorage.getItem('panda_img_settings')||'{}');
         if (!imgSet.toggle) return; 
@@ -11973,52 +12078,27 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
         let cleanPrompt = imgPrompt.replace(/[^a-zA-Z0-9\s,\.\{\}\(\)\[\]\-]/g, '').replace(/ugly|creepy|weird|distorted|funny|comical/gi, '');
         let finalPrompt = `${basePos}, ${cleanPrompt}, ${beautyFilter}`;
 
-        let tempMsgId = Date.now().toString();
-        // pushMsg 会自动赋予当前正确的 mode (线上 chat 还是线下 novel)
-        window.pushMsg({targetSessionId: session.id, id: tempMsgId, side: 'other', type: 'text', content: '(正在为你生成绝美CG画面... )', senderName: sName});
+        const pending = {targetSessionId: session.id, mode: scope.mode, side: 'other', type: 'text', content: '(正在为你生成绝美CG画面... )', senderName: sName};
+        window.pushMsg(pending);
 
                 try {
             const imgUrl = await window.coreFetchImage(imgSet.url, imgSet.key, imgSet.model, imgSet.size, finalPrompt, baseNeg, null, session.refImg || imgSet.imgRef);
-            let idx = session.history.findIndex(m => m.id === tempMsgId);
-            
-            let targetMode = typeof currentMode !== 'undefined' ? currentMode : 'chat';
-            if (idx !== -1 && session.history[idx].mode) targetMode = session.history[idx].mode;
-
-            if (idx !== -1) session.history[idx] = {id: tempMsgId, side: 'other', type: 'img', content: imgUrl, senderName: sName, mode: targetMode};
-            else session.history.push({id: tempMsgId, side: 'other', type: 'img', content: imgUrl, senderName: sName, mode: targetMode});
-            
-            if (typeof window.saveSessions === 'function') window.saveSessions();
-            
-            // 👇 替换这里：只有当玩家确实在这个聊天页面时，才刷新 UI，防止切屏幕乱跳
-            const appView = document.getElementById('appView');
-            if (currentSessionId === session.id && appView && appView.classList.contains('open')) {
-                if (targetMode === 'novel' && typeof renderNovelContent === 'function') renderNovelContent();
-                else if (typeof renderChatRoom === 'function' && document.querySelector('.chat-room-container')) renderChatRoom();
-            }
+            if (!scope.valid() || !session.history.includes(pending)) return;
+            Object.assign(pending, {type: 'img', content: imgUrl});
         } catch(e) {
             let errorHint = e.message;
             if(errorHint.includes('401')) errorHint = "401 密钥未授权！请检查生图 API Key。";
             
-            let idx = session.history.findIndex(m => m.id === tempMsgId);
-            let targetMode = typeof currentMode !== 'undefined' ? currentMode : 'chat';
-            if (idx !== -1 && session.history[idx].mode) targetMode = session.history[idx].mode;
-            
-            if (idx !== -1) session.history[idx] = {id: tempMsgId, side: 'other', type: 'text', content: `(画面生成失败: ${errorHint} )`, senderName: sName, mode: targetMode};
-            
-            if (typeof window.saveSessions === 'function') window.saveSessions();
-            
-            // 👇 替换这里
-            const appView = document.getElementById('appView');
-            if (currentSessionId === session.id && appView && appView.classList.contains('open')) {
-                if (targetMode === 'novel' && typeof renderNovelContent === 'function') renderNovelContent();
-                else if (typeof renderChatRoom === 'function' && document.querySelector('.chat-room-container')) renderChatRoom();
-            }
+            if (!scope.valid() || !session.history.includes(pending)) return;
+            pending.content = `(画面生成失败: ${errorHint} )`;
         }
+        saveSessions();
+        ChatLog.refresh(session, scope.mode);
 
     };
 
 
-                window.generateAndSendVoice = async function(session, text, specificSender = undefined, trans = null) {
+                window.generateAndSendVoice = async function(session, text, specificSender = undefined, trans = null, scope = ChatLog.capture(session, 'chat')) {
         let sName = specificSender;
         if (!sName && session.type === 'group' && session.history.length > 0) {
             let lastMsg = session.history.slice().reverse().find(m => m.side === 'other' && m.senderName);
@@ -12035,9 +12115,9 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
         if (!pureVoiceText) pureVoiceText = text.replace(/[…\.。：:，,]+/g, '').trim() || "嗯。";
         text = pureVoiceText;
 
-        let tempMsgId = Date.now().toString();
         // 带着翻译一起挂载，让你在等语音生成时，能先看到字幕！
-        pushMsg({targetSessionId: session.id, id: tempMsgId, side: 'other', type: 'text', content: '( 正在按住说话... )', senderName: sName, translation: trans});
+        const pending = {targetSessionId: session.id, mode: scope.mode, side: 'other', type: 'text', content: '( 正在按住说话... )', senderName: sName, translation: trans};
+        window.pushMsg(pending);
 
         try {
             let ttsSet = JSON.parse(localStorage.getItem('panda_tts_settings')||'{}');
@@ -12049,34 +12129,20 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             let sec = Math.max(1, Math.ceil(textLen / 3.5)); 
             if (sec > 60) sec = 60; 
             
-            let idx = session.history.findIndex(m => m.id === tempMsgId);
-            
-            // 🔥 核心修复：绝对不能粗暴替换！必须继承占位符在此期间收集到的翻译！
-            let finalTrans = trans;
-            if (idx !== -1 && session.history[idx].translation) {
-                finalTrans = session.history[idx].translation;
-            }
-
-            // 语音成型后，彻底把字幕锁死在气泡里！
-            let voiceMsg = { side: 'other', type: 'voice', text: sec.toString(), content: text, audio: audioData, senderName: sName, translation: finalTrans };
-
-            if (idx !== -1) session.history[idx] = voiceMsg;
-            else session.history.push(voiceMsg);
-
-            saveSessions();
-            if (currentSessionId === session.id) {
-                renderChatRoom();
-                setTimeout(() => { let audio = new Audio(audioData); audio.play().catch(e=>console.warn("音频需交互")); }, 500);
-            }
+            if (!scope.valid() || !session.history.includes(pending)) return;
+            Object.assign(pending, {type: 'voice', text: String(sec), content: text, audio: audioData});
+            if (scope.visible()) setTimeout(() => {
+                if (scope.visible() && session.history.includes(pending)) new Audio(audioData).play().catch(() => {});
+            }, 500);
         } catch(e) {
-            let idx = session.history.findIndex(m => m.id === tempMsgId);
-            if (idx !== -1) session.history[idx] = {side: 'other', type: 'text', content: `( 录音失败: ${e.message} )`, senderName: sName};
-            saveSessions();
-            if (currentSessionId === session.id) renderChatRoom();
+            if (!scope.valid() || !session.history.includes(pending)) return;
+            pending.content = `( 录音失败: ${e.message} )`;
         }
+        saveSessions();
+        ChatLog.refresh(session, scope.mode);
     };
 
-        window.aiSendSticker = async function(session, specificSender = undefined, intent = "") {
+        window.aiSendSticker = async function(session, specificSender = undefined, intent = "", scope = ChatLog.capture(session, 'chat')) {
         let sName = specificSender;
         if (!sName && session.type === 'group' && session.history.length > 0) {
             let lastMsg = session.history.slice().reverse().find(m => m.side === 'other' && m.senderName);
@@ -12135,12 +12201,10 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
                 const m = chosenSticker.match(/^\[(.*?)\](.*)/);
                 if (m) imgUrl = m[2].trim();
             }
-            window.pushMsg({targetSessionId: session.id, side: 'other', type: 'img', content: imgUrl, senderName: sName});
+            if (scope.valid()) window.pushMsg({mode: scope.mode, targetSessionId: session.id, side: 'other', type: 'img', content: imgUrl, senderName: sName});
         } else {
-            session.history.push({side: 'other', type: 'text', content: `( 翻遍了口袋没找着表情包... )`, senderName: sName});
+            if (scope.valid()) window.pushMsg({targetSessionId: session.id, mode: scope.mode, side: 'other', type: 'text', content: `( 翻遍了口袋没找着表情包... )`, senderName: sName});
         }
-        saveSessions();
-        if (currentSessionId === session.id) renderChatRoom();
     };
 
   
@@ -13377,6 +13441,7 @@ ${lines}${profileCtx()}
         let activeId = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : window.lastActiveSessionId;
         const s = (window.sessions || sessions).find(x => String(x.id) === String(activeId)); 
         if(!s || s.blocked) return;
+        const scope = ChatLog.capture(s, reqMode);
 
         let userPersonaInfo = "姓名：我";
         {
@@ -13436,7 +13501,7 @@ ${lines}${profileCtx()}
         const nowTime = new Date();
         const realTime = `\n【当前现实时间】：${nowTime.getMonth()+1}月${nowTime.getDate()}日 ${String(nowTime.getHours()).padStart(2,'0')}:${String(nowTime.getMinutes()).padStart(2,'0')}。`;
         let wbPrompt = contextStr ? `\n\n🌍【绝对世界观与常识法则】(最高优先级，你的所有言行必须严格遵守以下设定，绝不吃书！)：${contextStr}\n` : "";
-        const memTxt = s.memory ? String(s.memory).slice(-2200) : '';
+        const memTxt = recallMemory(s);
 
         const rpRules = `\n【扮演铁律】(最高优先级)\n1. 你只扮演${s.name}本人，绝不替玩家说话、绝不描写玩家的动作或台词。\n2. 回复要像真人微信：口语化、简短（一般1~4句），符合人设口癖，该撒娇撒娇、该毒舌毒舌、该高冷高冷。\n3. 聊天正文里不要写任何括号动作描写，你的动作与内心由【状态心声】承载。\n4. 严禁客服腔(“好的”“收到”)、严禁编号、严禁“消息1:”格式。\n5. 保持人设一致，不要突然OOC，不要复述玩家刚说过的话。`;
 
@@ -13466,7 +13531,7 @@ ${lines}${profileCtx()}
         const messages = [{role: "system", content: systemInstruction}];
         const apiSet = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
         
-        const recentMsgs = s.history.filter(m => m.content && m.content !== 'undefined').slice(-(parseInt(apiSet.limit) || 40)); 
+        const recentMsgs = s.history.filter(m => m.content && m.content !== 'undefined').slice(-Math.max(1, parseInt(apiSet.limit) || 500));
         
         let hasImage = false; 
         const lastUserMsg = s.history.slice().reverse().find(m => m.side === 'me');
@@ -13534,9 +13599,10 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
         }
         
         // 🎁 消费暂存的送礼提示词：一次性，用完即清
-        if (window.pendingGiftPrompt) {
-            messages.push({role: 'user', content: window.pendingGiftPrompt});
-            window.pendingGiftPrompt = null;
+        if (chatHints.has(s)) {
+            const hints = chatHints.get(s).filter(h => s.history.includes(h.msg));
+            chatHints.delete(s);
+            if (hints.length) messages.push({role:'user', content:hints.map(h => h.text).join('\n')});
         }
 
         if (injectedContent) messages.push({role: 'user', content: injectedContent});
@@ -13597,8 +13663,10 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             }
         }
 
-        if (reqMode !== 'call' && document.querySelector('.wx-header span')) {
-            document.querySelector('.wx-header span').innerText = hasImage ? "正在看图..." : "对方正在输入...";
+        const header = reqMode !== 'call' && scope.visible() && document.querySelector('#appView .wx-header span');
+        if (header) {
+            header.pendingReply = scope;
+            header.innerText = hasImage ? '正在看图...' : '对方正在输入...';
         }
 
         try {
@@ -13606,11 +13674,12 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
 
             const res = await fetch(endpoint, { 
-                method: 'POST', 
+                method: 'POST', chatScope: scope,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiSet.key}` }, 
                 body: JSON.stringify({ model: apiSet.model, messages: messages, temperature: 0.9 }) 
             });
             const data = await res.json();
+            if (!scope.valid()) return;
             if (data.error) throw new Error(data.error.message);
             let replyText = data.choices[0].message.content;
 
@@ -13693,6 +13762,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             let currentSpeaker = s.name; 
             
             for(let line of rawLines) {
+                if (!scope.valid()) return;
                 line = line.trim();
                 if(!line) continue;
                 
@@ -13718,12 +13788,11 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     // 简单平铺：把所有的左括号换成逗号，去掉右括号
                     mindText = mindText.replace(/\s*[\(（]\s*/g, '，').replace(/[\)）]/g, '').replace(/^，|，$/g, '').trim();
                     
-                    if (s && (typeof currentMode === 'undefined' || currentMode !== 'novel')) {
+                    if (reqMode !== 'novel') {
                         setTimeout(() => {
-                            window.pushMsg({targetSessionId: s.id, side: 'other', type: 'mind', content: mindText});
+                            if (scope.valid()) window.pushMsg({mode: reqMode, targetSessionId: s.id, side: 'other', type: 'mind', content: mindText});
                         }, 800); 
                     }
-                    modified = true;
                 }
 
                 if (!textContent) continue; // 如果抠除心声后这句话变成空的了，就不用发空消息了
@@ -13743,7 +13812,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     
                     let spk = s.type === 'group' ? currentSpeaker : undefined; 
                     if(window.generateAndSendVoice) {
-                        window.generateAndSendVoice(s, voiceText, spk, trans);
+                        window.generateAndSendVoice(s, voiceText, spk, trans, scope);
                     }
                 }
 
@@ -13751,7 +13820,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                 if (imgMatch) {
                     textContent = textContent.replace(imgMatch[0], '').trim();
                     let spk = s.type === 'group' ? currentSpeaker : undefined; 
-                    if(window.generateAndSendImage) setTimeout(() => window.generateAndSendImage(s, imgMatch[1], spk), 100);
+                    if(window.generateAndSendImage) setTimeout(() => scope.valid() && window.generateAndSendImage(s, imgMatch[1], spk, scope), 100);
                 }
                 
                 let gameMatch = textContent.match(/\[(GAME|HTML)[:：\s]*([\s\S]*?)(?:\]|$)/i);
@@ -13759,7 +13828,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     let rawHtml = gameMatch[2].trim();
                     textContent = textContent.replace(gameMatch[0], '').trim();
                     let spk = s.type === 'group' ? currentSpeaker : undefined;
-                    window.pushMsg({targetSessionId: s.id, side: 'other', type: 'html_game', content: rawHtml, senderName: spk});
+                    window.pushMsg({targetSessionId: s.id, mode: reqMode, side: 'other', type: 'html_game', content: rawHtml, senderName: spk});
                 }
 
                 let stickerMatch = textContent.match(/\[STICKER(?:[:：\s]*([\s\S]*?))?\]/i);
@@ -13767,14 +13836,14 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     let intent = stickerMatch[1] ? stickerMatch[1].trim() : "";
                     textContent = textContent.replace(stickerMatch[0], '').trim();
                     let spk = s.type === 'group' ? currentSpeaker : undefined; 
-                    if(window.aiSendSticker) setTimeout(() => window.aiSendSticker(s, spk, intent), 100);
+                    if(window.aiSendSticker) setTimeout(() => scope.valid() && window.aiSendSticker(s, spk, intent, scope), 100);
                 }
                 
                 let callMatch = textContent.match(/\[CALL\]/ig);
                 if (callMatch) {
                     textContent = textContent.replace(/\[CALL\]/ig, '').trim();
                     if (s.type === 'single' && typeof window.showIncomingCall === 'function') {
-                        setTimeout(() => window.showIncomingCall(), 1500);
+                        setTimeout(() => scope.visible() && window.showIncomingCall(), 1500);
                     }
                 }
 
@@ -13784,9 +13853,8 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     let lastRp = s.history.slice().reverse().find(m => m.side === 'me' && (m.type === 'redpacket' || (m.type === 'text' && typeof m.content === 'string' && m.content.includes('微信转账'))) && !m.isReceived && !m.isRefunded);
                     if (lastRp) {
                         lastRp.isReceived = true;
-                        window.pushMsg({targetSessionId: s.id, sys: `"${s.name}" 领取了你的微信转账`});
+                        window.pushMsg({targetSessionId: s.id, mode: reqMode, sys: `"${s.name}" 领取了你的微信转账`});
                         if(typeof window.saveSessions === 'function') window.saveSessions();
-                        if(typeof window.renderChatRoom === 'function' && window.currentSessionId === s.id) window.renderChatRoom();
                     }
                 }
 
@@ -13800,9 +13868,8 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                         if (!window.mySettings) window.mySettings = JSON.parse(localStorage.getItem('panda_me')||'{"balance":5000}');
                         window.mySettings.balance += amt;
                         localStorage.setItem('panda_me', JSON.stringify(window.mySettings));
-                        window.pushMsg({targetSessionId: s.id, sys: `"${s.name}" 拒收并退还了你的微信转账`});
+                        window.pushMsg({targetSessionId: s.id, mode: reqMode, sys: `"${s.name}" 拒收并退还了你的微信转账`});
                         if(typeof window.saveSessions === 'function') window.saveSessions();
-                        if(typeof window.renderChatRoom === 'function' && window.currentSessionId === s.id) window.renderChatRoom();
                     }
                 }
 
@@ -13813,10 +13880,10 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     if (textContent === ']' || textContent === '】') continue;
                     
                     if (reqMode === 'novel') {
-                        window.pushMsg({side: 'other', type: 'text', content: textContent, mode: 'novel'});
+                        window.pushMsg({targetSessionId: s.id, side: 'other', type: 'text', content: textContent, mode: 'novel'});
                     } 
                     else if (reqMode === 'call') {
-                        if(typeof window.showCaption === 'function') window.showCaption(s.name, textContent);
+                        if(scope.visible() && typeof window.showCaption === 'function') window.showCaption(s.name, textContent);
                         window.pushMsg({targetSessionId: s.id, side: 'other', type: 'text', content: textContent, mode: 'call'});
                     } 
                     else {
@@ -13834,11 +13901,14 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             }
 
         } catch(e) { 
+            if (!scope.valid()) return;
             console.error(e);
             window.pushMsg({targetSessionId: s.id, side:'other', type:'text', content: `(连接中断: ${e.message})`, fail:true, mode: reqMode}); 
         } finally {
-            if(reqMode !== 'call' && document.querySelector('.wx-header span')) {
-                document.querySelector('.wx-header span').innerText = s.name;
+            if (header?.isConnected && header.pendingReply === scope && scope.visible()) {
+                delete header.pendingReply;
+                header.innerText = reqMode === 'novel' ? '沉浸剧场' :
+                    (s.type === 'group' ? `${s.name} (${(s.members || []).length + 1})` : s.name);
             }
         }
     };
@@ -14108,6 +14178,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
     if (diskData['panda_sessions']) {
         window.sessions = typeof diskData['panda_sessions'] === 'string' ? JSON.parse(diskData['panda_sessions']) : diskData['panda_sessions'];
         sessions = window.sessions; // 同步给旧变量
+        window.sessions.forEach(s => { if (s) delete s.isCompressing; });
     }
     if (diskData['panda_moments']) {
         window.moments = typeof diskData['panda_moments'] === 'string' ? JSON.parse(diskData['panda_moments']) : diskData['panda_moments'];
@@ -20225,17 +20296,21 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     </div>
                     <div style="padding:10px 15px;">
                         <div style="font-size:11px;color:#888;margin-bottom:8px;">* 点面板【总结】后会存在这里，你也可以手动篡改TA的记忆！</div>
-                        <textarea id="charMemory" class="ios-textarea" style="min-height:100px;background:#F9F9F9;border-radius:8px;padding:12px;font-size:13px;color:#333;line-height:1.6;" placeholder="暂时没有记忆，快去聊天面板点击'总结'吧！">${s.memory||''}</textarea>
+                        <textarea id="charMemory" class="ios-textarea" style="min-height:100px;background:#F9F9F9;border-radius:8px;padding:12px;font-size:13px;color:#333;line-height:1.6;" placeholder="暂时没有记忆，快去聊天面板点击'总结'吧！"></textarea>
                     </div>
                 </div>
 
                 <div class="ios-card"><div class="ios-row" style="justify-content:center;" onclick="deleteCurrentContact()"><span style="color:#FF3B30;font-size:16px;font-weight:bold">删除联系人</span></div></div>
             </div>`;
 
+        bindMemoryEditor(document.getElementById('charMemory'), s);
     };
 
     window.saveCharSettings = function() { 
         const s = sessions.find(x => String(x.id) === String(currentSessionId));
+        if (!s) return;
+        const memInput = document.getElementById('charMemory');
+        if (memInput && (memInput.ownerSession !== s || !saveMemoryEditor(memInput, s))) return;
         const nameInput = document.getElementById('charNameInput'); if(nameInput) s.name = nameInput.value;
         const pSel = document.getElementById('userPersonaSelect'); if(pSel) s.userPersonaId = window.pid(pSel.value); 
 
@@ -20253,9 +20328,6 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         }
         
         if (typeof saveSessions === 'function') saveSessions();
-            // 顺便把篡改后的记忆存下来！
-            const memInput = document.getElementById('charMemory');
-            if (memInput) s.memory = memInput.value.trim();
 
         closeModal('editCharModal'); 
         if (typeof renderChatRoom === 'function') renderChatRoom(); 
@@ -21011,7 +21083,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         window.pushMsg({ side: 'me', type: 'text', content: cardHtml });
 
         // 把送礼提示词存起来，等用户下次发消息时一起带上
-        window.pendingGiftPrompt = `[系统提示：玩家刚送了你一份礼物：${g.icon}【${g.name}】（寓意：${g.desc}），价值 ¥${g.price}。请在回复时表现出收到礼物的反应。]`;
+        queueChatHint(ChatLog.active(), `[系统提示：玩家刚送了你一份礼物：${g.icon}【${g.name}】（寓意：${g.desc}），价值 ¥${g.price}。请在回复时表现出收到礼物的反应。]`);
         // 不再自动触发回复
     };
 
@@ -21069,7 +21141,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
     window.currentQuoteObj = null;
 
     window.doQuoteAction = function() {
-        let realIndex = typeof selectedMsgIndex !== 'undefined' ? selectedMsgIndex : -1;
+        let realIndex = ChatLog.selectedIndex();
         let realSessionId = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
         
         const s = (window.sessions || sessions).find(x => String(x.id) === String(realSessionId));
@@ -21099,7 +21171,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         if (msg.type === 'img') pureText = "[图片]";
         if (msg.type === 'voice') pureText = "[语音]";
         
-        window.currentQuoteObj = { name: speakerName, text: pureText };
+        window.currentQuoteObj = { owner: s, name: speakerName, text: pureText };
 
         let previewBox = document.getElementById('quotePreviewBox');
         if (!previewBox) {
@@ -21136,14 +21208,16 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             let val = (inp ? inp.value : '').trim();
             if (!val) return;
 
-            if (window.currentQuoteObj) {
+            if (window.currentQuoteObj && window.currentQuoteObj.owner === ChatLog.active()) {
+                const quote = window.currentQuoteObj;
+                const scope = ChatLog.capture(quote.owner, 'chat');
                 let quoteHtml = `<div class="msg-quote-box">${window.currentQuoteObj.name}: ${window.currentQuoteObj.text}</div>`;
                 val = quoteHtml + val;
                 
                 window.pushMsg({side: 'me', type: 'text', content: val});
                 inp.value = '';
                 
-                setTimeout(() => window.triggerCharReply(false, `[系统提示：玩家引用了刚才的那句 "${window.currentQuoteObj.text}" 并回复了你，请结合语境作答]`), 500);
+                setTimeout(() => scope.visible() && window.triggerCharReply(false, `[系统提示：玩家引用了刚才的那句 "${quote.text}" 并回复了你，请结合语境作答]`), 500);
                 window.clearQuote();
             } else {
                 _originalSendText.apply(this, arguments);
@@ -21223,7 +21297,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     
                     // 上传灰色系统通知，并触发被拍之人的反应
                     setTimeout(() => {
-                        window.pushMsg({targetSessionId: s.id, sys: nudgeSys});
+                        window.pushMsg({targetSessionId: s.id, mode: msg.mode || 'chat', sys: nudgeSys});
                         
                         let myName = window.mySettings?.name || "我";
                         let myPersonaName = (window.getPersonaOf(s)?.name) || myName;
@@ -21232,7 +21306,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                         } else if (targetNudge !== senderStr) {
                             // AI A 拍了 AI B，激化矛盾
                             setTimeout(() => {
-                                if (typeof window.triggerCharReply === 'function') {
+                                if (ChatLog.isVisible(s, msg.mode || 'chat') && typeof window.triggerCharReply === 'function') {
                                     window.triggerCharReply(false, `[系统强制调度：刚才 ${senderStr} 拍了拍你（${targetNudge}）！请立刻做出反应（可以反怼或拍回去）！]`);
                                 }
                             }, 1500);
@@ -21270,7 +21344,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                             
                             if (consecutiveAI < 4) {
                                 setTimeout(() => {
-                                    if (typeof window.triggerCharReply === 'function') {
+                                    if (ChatLog.isVisible(s, msg.mode || 'chat') && typeof window.triggerCharReply === 'function') {
                                         let extraPrompt = consecutiveAI >= 3 
                                             ? `你们已经吵了好几句了！【严禁再 @其他NPC】，请在这次回复中【主动 @玩家】让我来主持公道！` 
                                             : `你可以怼回去、冷笑或者疯狂吃醋。`;
@@ -21394,16 +21468,20 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         if (!Array.isArray(s.history)) s.history = [];
 
         if (!window.chatRenderLimitCount) window.chatRenderLimitCount = 30;
-        const totalMsgs = s.history.length;
-        const startIdx = Math.max(0, totalMsgs - window.chatRenderLimitCount);
-        const messagesToRender = s.history.slice(startIdx);
+        // 微信先分流，再分页。保留原数组位置供红包、翻译等旧功能使用。
+        const messagesToRender = [];
+        let startIdx = s.history.length;
+        while (startIdx > 0 && messagesToRender.length <= window.chatRenderLimitCount) {
+            const msg = s.history[--startIdx];
+            if (msg && msg.mode !== 'novel') messagesToRender.push({msg, actualIdx: startIdx});
+        }
+        const hasOlderChat = messagesToRender.length > window.chatRenderLimitCount;
+        if (hasOlderChat) messagesToRender.pop();
+        messagesToRender.reverse();
         const sessList = typeof sessions !== 'undefined' ? sessions : (window.sessions || []);
         const bgStyle = s.chatBg ? `background-image:url(${s.chatBg}) !important;background-size:cover !important;background-position:center !important;background-color:transparent !important` : '';
 
-        let historyHtml = messagesToRender.map((msg, relativeIdx) => {
-            if (!msg) return '';
-            const actualIdx = startIdx + relativeIdx;
-            if (msg.mode === 'novel') return '';
+        let historyHtml = messagesToRender.map(({msg, actualIdx}) => {
 
             // 🌟 动态“卸妆”拦截：无论是不是旧数据，只要内容包含系统提示，统统把气泡和头像扒掉！
             if (msg.content && typeof msg.content === 'string' && (msg.content.startsWith('[系统提示') || msg.side === 'sys')) {
@@ -21459,7 +21537,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 }
             }
 
-            let extraClass = ''; let bubbleStyle = ''; let clickAttr = `onclick="if(event.target.closest('label,button,a,input,.card-btn')){event.stopPropagation();return;}openMsgOptions(${actualIdx})"`;
+            let extraClass = ''; let bubbleStyle = ''; let clickAttr = `onclick="if(event.target.closest('label,button,a,input,.card-btn')){event.stopPropagation();return;}openMsgOptions(${actualIdx}, this)"`;
 
 
             if (msg.type === 'img') { content = `<img src="${msg.content}" style="max-width:110px;border-radius:8px;display:block;">`; bubbleStyle = 'background:transparent !important; border:none !important; padding:0 !important; box-shadow:none !important;'; } 
@@ -21650,10 +21728,10 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
 
 
-            return `<div class="msg-row ${msg.side}" data-index="${actualIdx}" style="margin-bottom:15px;"><img class="msg-ava" src="${ava}" onerror="this.style.background='#ccc'"><div style="display:flex;flex-direction:column;align-items:${msg.side==='me'?'flex-end':'flex-start'};gap:4px;max-width:100%;">${senderNameHtml}<div class="msg-bubble ${extraClass}" style="${bubbleStyle}" ${clickAttr}>${content}</div></div></div>`;
+            return `<div class="msg-row ${msg.side}" data-mid="${ChatLog.id(msg)}" data-index="${actualIdx}" style="margin-bottom:15px;"><img class="msg-ava" src="${ava}" onerror="this.style.background='#ccc'"><div style="display:flex;flex-direction:column;align-items:${msg.side==='me'?'flex-end':'flex-start'};gap:4px;max-width:100%;">${senderNameHtml}<div class="msg-bubble ${extraClass}" style="${bubbleStyle}" ${clickAttr}>${content}</div></div></div>`;
         }).join('');
 
-        if (startIdx > 0) { historyHtml = `<div onclick="window.loadMoreHistory()" style="text-align:center; padding:15px; color:#888; font-size:12px; cursor:pointer; font-weight:bold; display:flex; justify-content:center; align-items:center; gap:5px; background:rgba(255,255,255,0.5); border-radius:20px; margin: 0 40px 15px 40px; box-shadow:0 1px 3px rgba(0,0,0,0.02);">点击查看更早的聊天记录</div>` + historyHtml; }
+        if (hasOlderChat) { historyHtml = `<div onclick="window.loadMoreHistory()" style="text-align:center; padding:15px; color:#888; font-size:12px; cursor:pointer; font-weight:bold; display:flex; justify-content:center; align-items:center; gap:5px; background:rgba(255,255,255,0.5); border-radius:20px; margin: 0 40px 15px 40px; box-shadow:0 1px 3px rgba(0,0,0,0.02);">点击查看更早的聊天记录</div>` + historyHtml; }
    // ================= 🛠️ 面板分流：全原生 SVG 图标 (零杂质、无 emoji) =================
         let funcPanelHtml = '';
         
@@ -21785,7 +21863,6 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         if (typeof window.antiGreenEngine === 'function') window.antiGreenEngine();
         if (typeof window.initChatObserver === 'function') window.initChatObserver();
         
-        document.body.classList.remove('is-select-mode');
     };
 
 })();
@@ -21834,24 +21911,14 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
         window.ensureBatchBar();
 
-        // 🔥 重渲染会用 innerHTML 重建所有 .msg-row，导致 checkbox 和事件丢失。
-        // 如果当前正处于多选模式，就补回 checkbox 并恢复勾选状态，而不是直接踢出多选。
-        if (document.body.classList.contains('is-select-mode')) {
-            if (typeof window.initBatchDelegation === 'function') window.initBatchDelegation();
-            if (typeof window.ensureMsgCheckboxes === 'function') window.ensureMsgCheckboxes(true);
-            if (typeof window.updateBatchCount === 'function') window.updateBatchCount();
-        }
+        restoreSelection();
     };
 
     // 线下剧场同样会整体重建 innerHTML，必须同样补挂，否则多选一刷新就全没了
     const _origRenderNovel = window.renderNovelContent;
     window.renderNovelContent = function() {
         if(_origRenderNovel) _origRenderNovel.apply(this, arguments);
-        if (document.body.classList.contains('is-select-mode')) {
-            if (typeof window.initBatchDelegation === 'function') window.initBatchDelegation();
-            if (typeof window.ensureMsgCheckboxes === 'function') window.ensureMsgCheckboxes(true);
-            if (typeof window.updateBatchCount === 'function') window.updateBatchCount();
-        }
+        restoreSelection();
     };
 
     // 底部操作栏（线上/线下共用，插一次即可；线下模式不会走 renderChatRoom，所以必须单独兜底）
@@ -21860,87 +21927,91 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         document.body.insertAdjacentHTML('beforeend', `<div id="batchActionBar" class="batch-action-bar"><span style="color:#576b95; font-size:16px; font-weight:bold; cursor:pointer;" onclick="window.cancelBatchDelete()">取消</span><div style="font-size:13px; color:#999;">请勾选要删除的消息</div><span style="color:#FF5252; font-size:16px; font-weight:bold; cursor:pointer;" onclick="window.confirmBatchDelete()">删除 (<span id="batchCount">0</span>)</span></div>`);
     };
 
-    // 核心删除逻辑
+    // 勾选归属于打开多选的会话和模式，翻页不会混入另一页的消息。
+    let batch = null;
     window.batchSelectedMsgs = [];
-    // 给所有可见消息行补上 checkbox（线上 + 线下都扫，可反复调用，只补缺的）
-    window.ensureMsgCheckboxes = function(keepChecked) {
-        ['chatBox', 'novelBox'].forEach(function(cid) {
-            const root = document.getElementById(cid);
-            if (!root) return;
-            root.querySelectorAll('.msg-row').forEach(row => {
-                let actualIdx = parseInt(row.getAttribute('data-index'));
-                if(isNaN(actualIdx)) {
-                    const bubble = row.querySelector('.msg-bubble'); if(!bubble) return;
-                    const match = (bubble.getAttribute('onclick')||'').match(/\((\d+)\)/);
-                    if(!match) return;
-                    actualIdx = parseInt(match[1]);
-                    row.setAttribute('data-index', actualIdx);
-                }
-                let cb = row.querySelector('.msg-checkbox');
-                if(!cb){
-                    cb = document.createElement('input');
-                    cb.type = 'checkbox';
-                    cb.className = 'msg-checkbox';
-                    row.insertBefore(cb, row.firstChild);
-                }
-                cb.dataset.index = actualIdx;
-                // 重渲染后按已选集合恢复勾选状态，避免选到一半被清空
-                if (keepChecked) {
-                    cb.checked = (window.batchSelectedMsgs || []).includes(actualIdx);
-                } else {
-                    cb.checked = false;
-                }
-            });
-        });
-    };
-
-    // 事件委托：每个容器各挂一次，innerHTML 怎么重建都不会丢
-    window.initBatchDelegation = function() {
-        ['chatBox', 'novelBox'].forEach(function(cid) {
-            const box = document.getElementById(cid);
-            if (!box || box.dataset.batchBound === '1') return;
-            box.dataset.batchBound = '1';
-            box.addEventListener('click', function(e) {
-                if (!document.body.classList.contains('is-select-mode')) return;
-                const row = e.target.closest('.msg-row');
-                if (!row) return;
-                e.preventDefault();
-                e.stopPropagation();
-                const cb = row.querySelector('.msg-checkbox');
-                if (cb) { cb.checked = !cb.checked; window.updateBatchCount(); }
-            }, true); // 捕获阶段拦下，防止点击穿透到输入框唤出键盘
-        });
-    };
-
-    window.toggleBatchDeleteMode = function() {
-        const p = document.getElementById('funcPanel'); if(p) p.classList.remove('show');
-        document.body.classList.add('is-select-mode');
-        // 进入多选前先收起键盘，避免残留焦点
-        const _in = document.getElementById('msgIn'); if(_in) _in.blur();
-        const _nin = document.getElementById('novelIn'); if(_nin) _nin.blur();
-
-        window.batchSelectedMsgs = [];
-        window.ensureBatchBar();
-        window.initBatchDelegation();
-        window.ensureMsgCheckboxes(false);
-        window.updateBatchCount();
-    };
-
-    window.updateBatchCount = function() {
-        // 只统计当前 DOM 里可见行的勾选；不在 DOM 中的（被分页折叠的更早记录）保留原有选择
-        const visible = Array.from(document.querySelectorAll('#chatBox .msg-checkbox, #novelBox .msg-checkbox'));
-        const visibleIdx = visible.map(x => parseInt(x.dataset.index)).filter(n => !isNaN(n));
-        const checkedIdx = visible.filter(x => x.checked).map(x => parseInt(x.dataset.index)).filter(n => !isNaN(n));
-        const kept = (window.batchSelectedMsgs || []).filter(i => !visibleIdx.includes(i));
-        window.batchSelectedMsgs = kept.concat(checkedIdx);
-        const countEl = document.getElementById('batchCount');
-        if(countEl) countEl.innerText = String(window.batchSelectedMsgs.length);
-    };
-
     window.cancelBatchDelete = function() {
+        batch = null;
         document.body.classList.remove('is-select-mode');
         window.batchSelectedMsgs = [];
         document.querySelectorAll('#chatBox .msg-checkbox, #novelBox .msg-checkbox').forEach(cb => cb.remove());
+    };
+
+    function restoreSelection() {
+        if (!batch) return;
+        if (!batch.visible()) return window.cancelBatchDelete();
+        const box = document.getElementById(batch.mode === 'novel' ? 'novelBox' : 'chatBox');
+        if (!box.dataset.batchBound) {
+            box.dataset.batchBound = '1';
+            box.addEventListener('click', e => {
+                if (!batch?.visible()) return;
+                const cb = e.target.closest('.msg-row')?.querySelector('.msg-checkbox');
+                if (!cb) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const key = cb.dataset.mid;
+                if (batch.ids.has(key)) batch.ids.delete(key);
+                else batch.ids.add(key);
+                cb.checked = batch.ids.has(key);
+                updateCount();
+            }, true);
+        }
+        box.querySelectorAll('.msg-row[data-mid]').forEach(row => {
+            let cb = row.querySelector('.msg-checkbox');
+            if (!cb) {
+                cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'msg-checkbox';
+                row.prepend(cb);
+            }
+            cb.dataset.index = row.dataset.index;
+            cb.dataset.mid = row.dataset.mid;
+            cb.checked = batch.ids.has(row.dataset.mid);
+        });
+        updateCount();
+    }
+
+    function updateCount() {
+        const indices = [], live = new Set();
+        batch.s.history.forEach((m, i) => {
+            if (batch.ids.has(m.logId) && ChatLog.lane(m) === batch.mode) {
+                indices.push(i);
+                live.add(m.logId);
+            }
+        });
+        batch.ids = live;
+        window.batchSelectedMsgs = indices; // 兼容旧的计数接口，删除不使用下标
+        document.getElementById('batchCount').innerText = String(live.size);
+    }
+
+    window.toggleBatchDeleteMode = function() {
+        const s = ChatLog.active(), mode = ChatLog.view();
+        if (!ChatLog.isVisible(s, mode)) return;
+        document.getElementById('funcPanel')?.classList.remove('show');
+        document.getElementById(mode === 'novel' ? 'novelIn' : 'msgIn')?.blur();
+        batch = {...ChatLog.capture(s, mode), ids: new Set()};
+        document.body.classList.add('is-select-mode');
+        window.ensureBatchBar();
+        restoreSelection();
+    };
+
+    window.confirmBatchDelete = async function() {
+        const owner = batch;
+        if (!owner?.visible() || !owner.ids.size) return window.cancelBatchDelete();
+        const keys = new Set(owner.ids);
+        const prompt = `确定删除选中的 ${keys.size} 条消息吗？`;
+        const ok = window.pandaConfirm ? await window.pandaConfirm(prompt, '批量删除') : confirm(prompt);
+        if (!ok || batch !== owner || !owner.visible()) return;
+        const {s, mode} = owner;
+        const kept = s.history.filter(m => ChatLog.lane(m) !== mode || !keys.has(m.logId));
+        if (s.history.length - kept.length === keys.size) {
+            s.history = kept;
+            saveSessions();
+        } else {
+            window.pandaAlert?.('所选消息已变化，请重新选择。');
+        }
+        window.cancelBatchDelete();
+        ChatLog.refresh(s, mode);
     };
 })();
 </script>
@@ -23427,10 +23498,11 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             if (rpMsg.splits.length === 0 && rpMsg.rpType === 'lucky') sysTxt = "你的红包已被领完";
             
             let curSess = window.sessions.find(x => String(x.id) === String(sid));
+            if (!curSess || !curSess.history.includes(rpMsg)) return;
             // 💡 核心修复点：加上 rpRefId，让外面的系统消息跟红包彻底绑定！
             curSess.history.push({ sys: sysTxt, rpRefId: rpMsg.id }); 
             if (typeof window.saveSessions === 'function') window.saveSessions();
-            if (typeof window.renderChatRoom === 'function') window.renderChatRoom();
+            ChatLog.refresh(curSess, 'chat');
 
             // 🌟 核心修复点：全群起哄模式
             if (grabbers.length > 0) {
@@ -23448,13 +23520,10 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     rpPrompt += `\n【强制要求】：\n1. 必须让至少 2 到 3 个抢到红包的群员出来说话！（手气差的可以吐槽太少、买不起子弹等，手气王可以嘲讽，或者排队发谢谢老板）。\n2. 绝对禁止带括号描写动作！直接输出纯台词！\n3. 严格使用“名字: 台词”的格式换行输出！`;
                 }
 
-                if (typeof window.triggerCharReply === 'function') {
-                    window.pushMsg({targetSessionId: curSess.id, side: 'other', type: 'text', content: `[系统：群里因为红包炸开了锅...]`, fail: true});
-                    setTimeout(() => {
-                        curSess.history.pop(); // 删掉假提示
-                        window.triggerCharReply(false, rpPrompt);
-                    }, 500);
-                }
+                const scope = ChatLog.capture(curSess, 'chat');
+                setTimeout(() => {
+                    if (scope.visible() && curSess.history.includes(rpMsg)) window.triggerCharReply(false, rpPrompt);
+                }, 500);
             }
         }, 1500);
     };
@@ -23567,6 +23636,8 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
         if (!isChat) return nativeFetch(url, options);
 
+        const owner = options.chatScope || ChatLog.capture(ChatLog.active(), currentMode);
+        const reqMode = owner.mode;
         // ================= A. 发送前：系统红线与设定统一注入 =================
         if (body.messages && body.messages.length > 0) {
             let sysMsgIndex = body.messages.findIndex(m => m.role === 'system');
@@ -23577,8 +23648,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
             let sysContent = body.messages[sysMsgIndex].content;
             let recentContext = JSON.stringify(body.messages.slice(-5));
-            let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-            const s = (window.sessions || []).find(x => String(x.id) === String(sid));
+            const s = owner.s;
 
             // [模块0] ⏰ 绝对生物钟与现实时间同步
             const _now = new Date();
@@ -23593,7 +23663,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             sysContent += `\n\n🚨【反嘴硬与记忆遵循红线】：你的【详细人设】、【核心记忆】和【世界观资料】是绝对真理！绝不反驳！`;
 
             // [模块1] 🛑 防发癫与防散财
-            if (typeof currentMode === 'undefined' || currentMode !== 'novel') {
+            if (typeof reqMode === 'undefined' || reqMode !== 'novel') {
                 if (recentContext.includes('微信红包') || recentContext.includes('微信转账')) {
                     sysContent += `\n🚨【防散财警告】：你最近已经给过玩家钱了！暂时禁止再次输出 [微信转账] 标签！`;
                 } else {
@@ -23622,7 +23692,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             if (s && s.type === 'group') {
                 sysContent += `\n\n🚨【群社交法则】：群成员默认互相不认识！\n【召唤指令】：末尾加 \`[INVITE: 名字]\`。\n🚫【群聊禁令】：严禁使用单聊送礼标签！\n🧧【发群红包】：\`[GROUP_RP: 金额, 个数, 封面]\` 或 \`[EXCLUSIVE_RP: 金额, 对方名字, 封面]\`。`;
             } else if (s && s.type === 'single') {
-                if (typeof currentMode !== 'undefined' && currentMode === 'novel') {
+                if (typeof reqMode !== 'undefined' && reqMode === 'novel') {
                     sysContent += `\n\n🚨【红线警告】：你们现在是面对面的线下互动！绝对禁止使用网络聊天的送礼和转账功能（严禁输出 [GIFT: xxx] 或 [微信转账: xxx] 等标签）！如果要砸钱，请用括号描写掏出黑卡递给玩家的动作！`;
                 } else {
                     sysContent += `\n\n【申请进群指令】：想进群在末尾加 \`[APPLY_JOIN]\`！\n【主动送礼互动】：想给玩家制造惊喜或回礼，另起一行写 \`[GIFT: 礼物名称]\`！\n【分享论坛八卦】：如果你在潜水时看到有趣的帖子想八卦，另起一行写 \`[SHARE: 帖子内容摘要]\`！`;
@@ -23640,7 +23710,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 🚨【防复读红线】：如果你使用了 \`[VOICE: 外语原句]\` 标签来发语音，外语原句【只准】写在 VOICE 标签里！绝对、绝对不准在普通的文字对话中再把英语重复打一遍！`;
 
             // 🔮 白嫖状态与心声法则
-            if (typeof currentMode !== 'undefined' && currentMode === 'chat') {
+            if (typeof reqMode !== 'undefined' && reqMode === 'chat') {
                 sysContent += `\n\n🔮【强制状态与心声法则】：在每次回复的最末尾，你必须另起一行加上 \`[状态心声: 你的当前动作状态 (你的真实内心独白)]\`。
 要求：先客观简写你当前在干嘛，然后用括号()包围心声内容。总字数精简在30字内。
 例子：[状态心声: 靠在沙发上把玩着打火机 (其实一直在等TA回消息...)]
@@ -23652,29 +23722,9 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
             // 💥💥💥 终极记忆修复：无缝衔接线上与线下，绝不失忆！ 💥💥💥
 
-            if (typeof currentMode !== 'undefined' && currentMode === 'chat') {
-                body.messages = body.messages.map(msg => {
-                    if (msg.role === 'assistant' && typeof msg.content === 'string') {
-                        // 加入 '当前连贯状态心声' 防护，防止心声被误认为是旧回忆而被阻断
-                        if (msg.content.length > 30 && !msg.content.includes('GIFT') && !msg.content.includes('VOICE') && !msg.content.includes('GROUP_RP') && !msg.content.includes('IMAGE') && !msg.content.includes('刚才线下见面') && !msg.content.includes('当前连贯状态心声')) {
-                            return { role: 'assistant', content: `[刚才线下见面时的举动/回忆]：${msg.content}` };
-                        }
-                    }
-                    return msg;
-                });
-
+            if (typeof reqMode !== 'undefined' && reqMode === 'chat') {
                 // 强化警告：保留记忆，但切换聊天模式 (已删除强制空间分离指令)
                 sysContent += `\n\n【⚠️ 宇宙级系统红线】：你们现在正通过手机微信打字网聊！严禁在回复的文字里发任何环境、动作、神态的旁白描写！只能输出你发在微信屏幕上的短句台词！(你的真实物理动作和位置必须严格保持连贯，直接写在[状态心声]标签里即可)`;
-            }
- else if (typeof currentMode !== 'undefined' && currentMode === 'novel') {
-                body.messages = body.messages.map(msg => {
-                    if (msg.role === 'assistant' && typeof msg.content === 'string') {
-                        if (msg.content.length < 30 && !msg.content.includes('微信聊天') && !msg.content.includes('IMAGE')) {
-                            return { role: 'assistant', content: `[之前在微信上发的消息]：${msg.content}` };
-                        }
-                    }
-                    return msg;
-                });
             }
 
             delete body.frequency_penalty;
@@ -23695,9 +23745,8 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 let text = data.choices[0].message.content;
                 let modified = false;
 
-                let sid = (typeof currentSessionId !== 'undefined' && currentSessionId) ? currentSessionId : window.lastActiveSessionId;
-
-                const s = (window.sessions || []).find(x => String(x.id) === String(sid));
+                const s = owner.s;
+                if (!s || !owner.valid()) return response;
                 let globalSpeaker = s ? s.name : "未知";
 
                 const findRealSpeaker = (fullText, tagMatchStr) => {
@@ -23716,9 +23765,9 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     if (lastRp) {
                         lastRp.isReceived = true; 
                         setTimeout(() => {
-                            window.pushMsg({targetSessionId: s.id, sys: `"${s.name}" 领取了你的微信转账`});
+                            if (!owner.valid()) return;
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, sys: `"${s.name}" 领取了你的微信转账`});
                             if(typeof window.saveSessions === 'function') window.saveSessions();
-                            if(typeof window.renderChatRoom === 'function' && window.currentSessionId === s.id) window.renderChatRoom();
                         }, 500);
                     }
                     modified = true;
@@ -23735,9 +23784,9 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                         window.mySettings.balance += amt;
                         localStorage.setItem('panda_me', JSON.stringify(window.mySettings));
                         setTimeout(() => {
-                            window.pushMsg({targetSessionId: s.id, sys: `"${s.name}" 拒收并退还了你的微信转账`});
+                            if (!owner.valid()) return;
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, sys: `"${s.name}" 拒收并退还了你的微信转账`});
                             if(typeof window.saveSessions === 'function') window.saveSessions();
-                            if(typeof window.renderChatRoom === 'function' && window.currentSessionId === s.id) window.renderChatRoom();
                         }, 500);
                     }
                     modified = true;
@@ -23751,9 +23800,10 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     // 简单平铺：把所有的左括号换成逗号，去掉右括号
                     mindText = mindText.replace(/\s*[\(（]\s*/g, '，').replace(/[\)）]/g, '').replace(/^，|，$/g, '').trim();
                     
-                    if (s && (typeof currentMode === 'undefined' || currentMode !== 'novel')) {
+                    if (s && (typeof reqMode === 'undefined' || reqMode !== 'novel')) {
                         setTimeout(() => {
-                            window.pushMsg({targetSessionId: s.id, side: 'other', type: 'mind', content: mindText});
+                            if (!owner.valid()) return;
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, side: 'other', type: 'mind', content: mindText});
                         }, 1200); 
                     }
                     modified = true;
@@ -23765,13 +23815,14 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     let aiGiftName = giftMatch[1];
                     text = text.replace(giftMatch[0], '').trim();
                     if (!text) text = "( 递给你一份礼物 )";
-                    if (s && s.type === 'single' && (typeof currentMode === 'undefined' || currentMode !== 'novel')) {
+                    if (s && s.type === 'single' && (typeof reqMode === 'undefined' || reqMode !== 'novel')) {
                         setTimeout(() => {
+                            if (!owner.valid()) return;
                             let GIFTS = [ { name: "秋天奶茶", icon: "🧋"}, { name: "草莓大福", icon: "🍓"}, { name: "巧克力", icon: "🍫"}, { name: "粉钻项链", icon: "💎"}, { name: "情侣对戒", icon: "💍"}, { name: "跑车", icon: "🏎️"} ];
                             let g = GIFTS.find(x => aiGiftName.includes(x.name) || x.name.includes(aiGiftName));
                             let icon = g ? g.icon : "🎁";
                             const aiCardHtml = `<div class="gift-msg-card from-ai" style="background:#222; border-radius:12px; padding:15px; display:flex; align-items:center; gap:15px; color:#fff; width:fit-content; max-width:260px;"><div style="font-size:30px; background:rgba(255,255,255,0.1); width:50px; height:50px; border-radius:10px; display:flex; align-items:center; justify-content:center;">${icon}</div><div><div style="font-size:14px; font-weight:bold;">${aiGiftName}</div><div style="font-size:11px; color:#aaa; margin-top:4px;">对方送给你的心意</div></div></div>`;
-                            window.pushMsg({side: 'other', type: 'text', content: aiCardHtml, senderName: globalSpeaker});
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, side: 'other', type: 'text', content: aiCardHtml, senderName: globalSpeaker});
                         }, 1000);
                     }
                     modified = true;
@@ -23781,10 +23832,11 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     let shareText = shareMatch[1];
                     text = text.replace(shareMatch[0], '').trim();
                     if (!text) text = "快看这个帖子！太离谱了吧！";
-                    if (s && s.type === 'single' && (typeof currentMode === 'undefined' || currentMode !== 'novel')) {
+                    if (s && s.type === 'single' && (typeof reqMode === 'undefined' || reqMode !== 'novel')) {
                         setTimeout(() => {
+                            if (!owner.valid()) return;
                             const aiCardHtml = `<div class="interactive-card" style="margin:5px 0; background:#111; border-radius:12px; overflow:hidden; box-shadow:0 8px 25px rgba(0,0,0,0.15); border:1px solid #333; width:240px;"><div style="padding:10px 15px; background:linear-gradient(135deg,#A1C4FD 0%,#C2E9FB 100%); color:#111; font-size:14px; font-weight:bold; display:flex; align-items:center; gap:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg> TA 分享了一个帖子</div><div style="padding:15px; font-size:13px; color:#eee; line-height:1.6;">${shareText}</div></div>`;
-                            window.pushMsg({side: 'other', type: 'text', content: aiCardHtml, senderName: globalSpeaker});
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, side: 'other', type: 'text', content: aiCardHtml, senderName: globalSpeaker});
                         }, 1000);
                     }
                     modified = true;
@@ -23795,11 +23847,12 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                     let realLeaverName = findRealSpeaker(text, leaveMatch[0]);
                     text = text.replace(leaveMatch[0], '').trim();
                     setTimeout(() => {
+                        if (!owner.valid()) return;
                         let leaverSess = window.sessions.find(x => x.name === realLeaverName || realLeaverName.includes(x.name));
                         if (leaverSess && s.members && s.members.includes(leaverSess.id)) {
                             s.members = s.members.filter(id => id !== leaverSess.id);
                             if (typeof window.saveSessions === 'function') window.saveSessions();
-                            window.pushMsg({targetSessionId: s.id, sys: `"${realLeaverName}" 愤怒地退出了群聊`});
+                            window.pushMsg({targetSessionId: s.id, mode: reqMode, sys: `"${realLeaverName}" 愤怒地退出了群聊`});
                         }
                     }, 1500);
                     modified = true;
@@ -24130,9 +24183,21 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         document.getElementById('tmArchiveOverlay').classList.add('active');
     };
 
+    let tmEpoch = 0;
+    function tmResetRun() {
+        document.getElementById('tmWormhole')?.classList.remove('active');
+        ++tmEpoch;
+    }
+    function tmOwner(layer) {
+        const epoch = tmEpoch;
+        return () => epoch === tmEpoch && window.currentApp === 'TimeMachine'
+            && layer?.isConnected && layer.closest('#appView.open') && layer.classList.contains('active');
+    }
+
     window.tmLoadGame = function(saveId) {
         const save = window.tmSaves.find(s => s.id === saveId);
         if(!save) return;
+        tmResetRun();
         window.tmCurrentSaveId = save.id; window.tmSelectedId = save.charId; window.tmCharName = save.charName;
         window.tmTargetDisplay = save.targetDisplay; window.tmCurrentImg = save.imgUrl;
         window.tmSysPrompt = save.sysPrompt; window.tmHistory = JSON.parse(JSON.stringify(save.history));
@@ -24157,6 +24222,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 
        // ================== 梦境倒灌 ==================
     window.tmExitAndInjectDream = function() {
+        tmResetRun();
         if (window.tmHistory && window.tmHistory.length > 2) {
             if (confirm("✨ 穿梭即将结束。\n\n是否将刚才的时空残影，作为【梦境】植入现世 TA 的大脑？")) {
                 const s = window.sessions.find(x => String(x.id) === String(window.tmSelectedId));
@@ -24204,12 +24270,14 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         let targetCoordinate = document.getElementById('tmTargetInput').value.trim();
         if (!targetCoordinate) return alert("请先输入你要穿越的坐标！(比如：8岁)");
 
-        window.tmCurrentSaveId = null; window.tmCharName = s.name; window.tmTargetDisplay = targetCoordinate.substring(0, 10);
         const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
         const imgApi = JSON.parse(localStorage.getItem('panda_img_settings') || '{}');
         if (!api.key) return alert("⚠️ 时空引擎缺乏能源！请先去【设置】配置 API Key！");
 
         const wormhole = document.getElementById('tmWormhole');
+        tmResetRun();
+        document.getElementById('tmResultOverlay').classList.remove('active');
+        const owns = tmOwner(wormhole);
         const loadTxt = document.getElementById('tmLoadTxt');
         wormhole.classList.add('active');
 
@@ -24221,7 +24289,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         }
 
         // 🌟 彻底抛弃 JSON 约束，全流程统一为纯文本 + 提取画图提示词
-        window.tmSysPrompt = `【时空枢纽·绝对人设法则】
+        const jumpPrompt = `【时空枢纽·绝对人设法则】
 你正在扮演：【${s.name}】的【${targetCoordinate}】时期。
 【原版核心人设与世界观】：${s.prompt || '无'}
 【玩家身份设定】：${myName} (${myPersona})
@@ -24251,12 +24319,13 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             
             const res = await fetch(endpoint, {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-                body: JSON.stringify({ model: api.model, messages: [{role:'system', content: window.tmSysPrompt}, {role:'user', content: prompt}], temperature: 0.8 }),
+                body: JSON.stringify({ model: api.model, messages: [{role:'system', content: jumpPrompt}, {role:'user', content: prompt}], temperature: 0.8 }),
                 signal: controller.signal
             });
             clearTimeout(timeoutId);
 
             const data = await res.json();
+            if (!owns()) return;
             if (data.error) throw new Error(data.error.message);
             
             // 🌟 核心修改点：使用纯文本正则提取，告别 JSON 解析崩溃！
@@ -24270,6 +24339,8 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 reply = reply.replace(imgPromptMatch[0], '').trim(); // 把带有 [IMAGE:...] 的整段从对话文字中删掉
             }
 
+            window.tmCurrentSaveId = null; window.tmCharName = s.name; window.tmTargetDisplay = targetCoordinate.substring(0, 10);
+            window.tmSysPrompt = jumpPrompt;
             window.tmHistory = [
                 { role: 'system', content: window.tmSysPrompt },
                 { role: 'assistant', content: reply }
@@ -24288,6 +24359,8 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             wormhole.classList.remove('active');
             document.getElementById('tmResultOverlay').classList.add('active');
         } catch(e) {
+            clearTimeout(timeoutId);
+            if (!owns()) return;
             wormhole.classList.remove('active');
             alert(e.name === 'AbortError' ? "🚨 时空通讯失败：大模型思考超时！" : "🚨 时空乱流导致连接断开：" + e.message);
         }
@@ -24321,6 +24394,8 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
     };
 
     window.tmSendMsg = async function() {
+        const owns = tmOwner(document.getElementById('tmResultOverlay'));
+        if (!owns()) return;
         const inp = document.getElementById('tmInput');
         const val = inp.value.trim();
         if(!val) return;
@@ -24344,6 +24419,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 body: JSON.stringify({ model: api.model, messages: window.tmHistory, temperature: 0.9 })
             });
             const data = await res.json();
+            if (!owns()) return;
             let reply = data.choices[0].message.content.trim();
             
             // ✂️ 剥离并提取 AI 返回的图片提示词
@@ -24360,6 +24436,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             if (imgPrompt) window.tmUpdateTopImage(imgPrompt);
 
         } catch(e) {
+            if (!owns()) return;
             window.tmHistory.push({ role: 'assistant', content: `（时空信号中断：${e.message}）` });
         }
         
@@ -24825,128 +24902,37 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
                         <span style="font-weight:900; font-size:17px; color:#111;">🧠 潜意识记忆库</span>
                         <span style="color:#007AFF; font-size:15px; font-weight:bold; cursor:pointer;" onclick="window.saveMemoryPanel()">保存</span>
                     </div>
-                    <div style="padding: 20px; flex: 1; overflow-y: auto; display:flex; flex-direction:column; gap:15px;">
+                    <div style="padding: 20px; flex: 1; min-height:0; overflow:auto; overflow-y: auto; display:flex; flex-direction:column; gap:15px;">
                         <button id="btnAiSummary" onclick="window.triggerManualSummary()" style="width:100%; background:linear-gradient(135deg, #E3F2FD, #BBDEFB); color:#1565C0; border:1px solid #90CAF9; padding:15px; border-radius:16px; font-size:14px; font-weight:bold; cursor:pointer; box-shadow:0 4px 15px rgba(33,150,243,0.1); display:flex; align-items:center; justify-content:center; gap:8px;">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
                             ✨ 让 AI 立即提炼最近的聊天与线下剧情
                         </button>
-                        <div style="font-size:12px; color:#888; font-weight:bold; padding-left:5px;">当前记忆 (可手动修改，AI 绝对不会忘)：</div>
-                        <textarea id="memoryPanelText" style="flex:1; width:100%; border:none; background:#fff; border-radius:16px; padding:15px; font-size:15px; color:#333; line-height:1.6; outline:none; resize:none; box-shadow:0 2px 10px rgba(0,0,0,0.02); border:1px solid #EAEAEA;" placeholder="暂无记忆。你可以像写设定一样在这里手动输入，或者点击上方按钮让 AI 自动提炼..."></textarea>
+                        <div style="font-size:12px; color:#888; font-weight:bold; padding-left:5px;">手动记忆与提炼记录（超过 6000 字符时，聊天优先读取开头和末尾）</div>
+                        <textarea id="memoryPanelText" style="flex:1; min-height:90px; width:100%; border:none; background:#fff; border-radius:16px; padding:15px; font-size:15px; color:#333; line-height:1.6; outline:none; resize:none; box-shadow:0 2px 10px rgba(0,0,0,0.02); border:1px solid #EAEAEA;" placeholder="暂无记忆。你可以像写设定一样在这里手动输入，或者点击上方按钮让 AI 自动提炼..."></textarea>
+                        <details style="max-height:25%; overflow:auto; font-size:13px; color:#555;">
+                            <summary style="cursor:pointer">自动摘要（独立保存，不会删除原文）</summary>
+                            <div id="autoMemoryText" style="padding:8px 0; white-space:pre-wrap; overflow-wrap:anywhere;"></div>
+                        </details>
                     </div>
                 </div>
             </div>`;
             document.body.insertAdjacentHTML('beforeend', html);
         }
 
-        document.getElementById('memoryPanelText').value = s.memory || '';
+        memoryOwner = s;
+        bindMemoryEditor(document.getElementById('memoryPanelText'), s);
         document.getElementById('memoryPanelModal').classList.add('active');
+        refreshAutoMemory(s);
     };
 
     window.saveMemoryPanel = function() {
-        const sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if (s) {
-            s.memory = document.getElementById('memoryPanelText').value.trim();
-            if(typeof window.saveSessions === 'function') window.saveSessions();
-            
-            // 同步更新资料面板里的那个 textarea
-            const profMem = document.getElementById('charMemory');
-            if(profMem) profMem.value = s.memory;
-        }
+        const s = memoryOwner;
+        if (!s || !ownsMemoryPanel(s)) return;
+        if (!saveMemoryEditor(document.getElementById('memoryPanelText'), s)) return;
+        const profile = document.getElementById('charMemory');
+        if (profile?.ownerSession === s && profile.value === profile.initialMemory) bindMemoryEditor(profile, s);
+        saveSessions();
         document.getElementById('memoryPanelModal').classList.remove('active');
-    };
-
-        window.triggerManualSummary = async function() {
-        const sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if(!s) return;
-        const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
-        if(!api.key) return alert("请先去设置配置 API Key");
-        
-        const btn = document.getElementById('btnAiSummary');
-        const oldHtml = btn.innerHTML;
-        btn.innerHTML = '⏳ 正在翻阅回忆与剧情...';
-        btn.style.pointerEvents = 'none';
-
-        // 净化聊天记录 (明确给 AI 标注线上还是线下)
-        const cleanHistory = s.history.map(m => {
-            let text = m.content || m.text || '';
-            if (typeof text !== 'string') text = String(text);
-            if (text.includes('gift-msg-card')) {
-                let giftNameMatch = text.match(/<div class="gift-msg-name">(.*?)<\/div>/);
-                let gName = giftNameMatch ? giftNameMatch[1] : '神秘礼物';
-                text = text.includes('from-ai') ? `[送给了玩家一份礼物：${gName}]` : `[玩家送来了一份礼物：${gName}]`;
-            } else {
-                text = text.replace(/<[^>]*>/g, '').trim(); 
-            }
-            
-            if (m.type === 'img') text = '[发送了一张照片]';
-            if (m.type === 'voice') text = '[发送了一条语音]';
-            if (m.type === 'redpacket') text = `[发起微信转账 ¥${m.content}]`;
-            
-            if (!text || text === 'undefined') return '';
-            let speaker = m.side === 'me' ? (window.mySettings?.name || '我') : (m.senderName || s.name);
-            
-            // 核心：明确标注时空环境！
-            let modeTag = m.mode === 'novel' ? ' [线下见面]' : ' [微信网聊]';
-            return `${speaker}${modeTag}: ${text}`;
-        }).filter(t => t).join('\n');
-
-        const prompt = `你是【${s.name}】。这是一份供你本人潜意识读取的【全量历史记忆档案】。
-        以下是你和玩家从相识到现在的【所有】聊天与互动记录：\n${cleanHistory}\n
-        
-        【极密指令：记忆库重构】
-        不要写成抒情小说！不要写成内心独白日记！
-        请你以客观、严谨、极其详细的方式，梳理出从头到尾的【所有关键剧情与回忆】。你必须分点、分阶段来列出，确保你不会遗忘任何一个设定和细节！
-        
-        请严格按以下档案结构输出：
-        📌【人物关系设定】：明确你和玩家现在的关系，以及互相的专属称呼。
-        📜【时间线与大事件回顾】：从第一条消息开始，按剧情发展阶段，详细罗列你们一起经历过的所有事（去了哪、做了什么、有什么冲突或约定）。
-        🎁【重要物品与细节】：列出你们互送过的所有礼物、打过的钱、或者是身体接触的细节。
-        💖【情感演变进度】：客观分析你对玩家的情感是如何一步步变成现在这个样子的。
-        
-        注意：这是一份详尽的历史档案，字数不限，请尽可能把所有的经历都写进去！绝对不要说“好的”等废话，直接输出纯文本档案。`;
-
-        try {
-            let endpoint = api.url.trim().replace(/\/+$/, '');
-            if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
-
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-                body: JSON.stringify({
-                    model: api.model,
-                    messages: [{role: "user", content: prompt}],
-                    temperature: 0.8
-                })
-            });
-            
-            const json = await res.json();
-            if(json.error) throw new Error(json.error.message);
-            const summary = json.choices[0].message.content.trim();
-            
-            // 追加进潜意识 (带日期)
-            const d = new Date();
-            const dateStr = `[${d.getMonth()+1}月${d.getDate()}日记忆]`;
-            
-            let box = document.getElementById('memoryPanelText');
-            if (box.value.trim()) {
-                box.value = box.value + '\n\n' + dateStr + ': ' + summary;
-            } else {
-                box.value = dateStr + ': ' + summary;
-            }
-            
-            s.memory = box.value;
-            if(typeof window.saveSessions === 'function') window.saveSessions();
-            
-            if(window.pandaAlert) window.pandaAlert("✅ 记忆提取成功，已显示在下方编辑框中，确认无误后请点击右上角【保存】。");
-
-        } catch(e) {
-            if(window.pandaAlert) window.pandaAlert("提取失败: " + e.message); else alert("失败: " + e.message);
-        } finally {
-            btn.innerHTML = oldHtml;
-            btn.style.pointerEvents = 'auto';
-        }
     };
 
 })();
@@ -25778,6 +25764,7 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
     const _nativeFetchForDirector = window.fetch;
     
     window.fetch = async function(url, options) {
+        const requestMode = options?.chatScope?.mode || currentMode;
         if (url.includes('chat/completions') && options && options.body) {
             try {
                 let bodyObj = JSON.parse(options.body);
@@ -25789,7 +25776,7 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
                     // 加入这一行，如果 prompt 里包含记忆库重构的暗号，则直接放行，不注入乱七八糟的聊天规则
                     if (sysStr.includes('极密指令：记忆库重构')) {
                         // 什么都不做，放行
-                    } else if (typeof currentMode !== 'undefined' && currentMode === 'novel') {
+                    } else if (typeof requestMode !== 'undefined' && requestMode === 'novel') {
                         bodyObj.messages.push({ role: 'system', content: `【👑造物主绝对真理指令】：\n${ds.novelRule}` });
                     } else if (sysStr.includes('<post>')) {
                         bodyObj.messages.push({ role: 'system', content: `【👑造物主绝对真理指令】：\n${ds.momentsRule}` });
@@ -25799,7 +25786,7 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
                         bodyObj.messages.push({ role: 'system', content: `【👑造物主绝对真理指令】：\n${ds.cinemaRule}` });
                     } else if (sysStr.includes('黑进了玩家的手机') || sysStr.includes('反向查岗')) {
                         bodyObj.messages.push({ role: 'system', content: `【👑造物主绝对真理指令】：\n${ds.hackRule}` });
-                    } else if (typeof currentMode !== 'undefined' && currentMode === 'chat') {
+                    } else if (typeof requestMode !== 'undefined' && requestMode === 'chat') {
                         bodyObj.messages.push({ role: 'system', content: `【👑造物主绝对真理指令】(无视上方一切冲突规则)：\n${ds.chatRule}` });
                     }
                     options.body = JSON.stringify(bodyObj);
@@ -25809,7 +25796,7 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
 
         const response = await _nativeFetchForDirector(url, options);
         
-        if (url.includes('chat/completions') && typeof currentMode !== 'undefined' && currentMode === 'chat') {
+        if (url.includes('chat/completions') && typeof requestMode !== 'undefined' && requestMode === 'chat') {
             const clone = response.clone();
             try {
                 const data = await clone.json();
@@ -25817,7 +25804,7 @@ if(typeof currentMode !== 'undefined') currentMode = 'chat';
                     let text = data.choices[0].message.content;
 
                                         // 仅在线上微信模式下去掉行尾句号/逗号，且绝不碰线下剧情
-                    if (typeof currentMode === 'undefined' || currentMode === 'chat') {
+                    if (typeof requestMode === 'undefined' || requestMode === 'chat') {
                         text = text.replace(/([。，,.]+)([""'']*)(?=\n|$)/g, '$2').trim();
                     }
 
@@ -26180,6 +26167,7 @@ heart { color: #FF6B81; }
     function _switchSlot(s, fromGi, toGi, allGreetings) {
         if (!s.greetHistories) s.greetHistories = {};
         // 保存当前 slot（只保存非系统消息）
+        ChatLog.invalidate(s);
         s.greetHistories['g' + fromGi] = s.history.filter(m => !m.sys);
         // 加载目标 slot
         const targetMsgs = s.greetHistories['g' + toGi];
@@ -26259,6 +26247,7 @@ heart { color: #FF6B81; }
             resetBtn.onclick = () => {
                 if (!confirm('确定清空当前开场白的聊天记录？（其他开场白不受影响）')) return;
                 const gi = (typeof s.currentGreeting === 'number') ? s.currentGreeting : 0;
+        ChatLog.invalidate(s);
                 const gtxt = allGreetings[gi] || '';
                 s.greetHistories['g' + gi] = gtxt ? [{ side: 'other', type: 'text', content: gtxt }] : [];
                 const sysMsgs = s.history.filter(m => m.sys);
@@ -26961,6 +26950,7 @@ heart { color: #FF6B81; }
     // ================= 1. 全域时空记忆注入拦截器 =================
     const _nativeFetchForOmniMemory = window.fetch;
     window.fetch = async function(url, options) {
+        if (options?.memoryRequest) return window._originalFetch(url, options);
         if (url.includes('chat/completions') && options && options.body) {
             try {
                 let bodyObj = JSON.parse(options.body);
@@ -26968,7 +26958,7 @@ heart { color: #FF6B81; }
                     let sysMsg = bodyObj.messages.find(m => m.role === 'system');
                     if (sysMsg) {
                         // 智能寻址：不管你在哪个 App 里，精准揪出正在互动的 NPC 的 ID
-                        let sid = window.currentSessionId;
+                        let sid = options.chatScope?.s.id ?? window.currentSessionId;
                         if (!sid && document.getElementById('appView').innerHTML.includes('Chronos') && window.tmSelectedId) sid = window.tmSelectedId;
                         if (!sid && document.getElementById('appView').innerHTML.includes('Midnight Cinema') && window.cinemaSelectedPartnerId) sid = window.cinemaSelectedPartnerId;
                         if (!sid && window.barState && window.barState.guest) sid = window.barState.guest.id;
@@ -26989,16 +26979,16 @@ heart { color: #FF6B81; }
                             }
                             // 场景B：大地图 / 橙光引擎
                             else if (sysMsg.content.includes('橙光视觉小说引擎指令')) {
-                                extraMem += `\n\n🧠【核心潜意识记忆】：${s.memory || '无'}`;
+                                extraMem += `\n\n🧠【核心潜意识记忆】：${recallMemory(s) || '无'}`;
                                 if (dmText) extraMem += `\n💬【潜意识暗线·星光匿名论坛】：\n${dmText}\n(注：你们现在是现实中的线下见面，请结合这些潜意识记忆做出更立体、有深度的反应！)`;
                             }
                             // 场景C：时空机 (回到过去/平行宇宙)
                             else if (sysMsg.content.includes('时空枢纽·绝对人设法则')) {
-                                extraMem += `\n\n🌌【跨时空灵魂羁绊法则】：虽然你处于这个过去/平行的时空，理应完全不认识现在的玩家。但你们在主世界/未来的羁绊记忆是：\n${s.memory || '空白'}\n！！！【最高红线】：请在符合当前时代设定的前提下，对面前的玩家表现出一种【莫名的灵魂熟悉感】、【似曾相识的心悸】或【宿命般的吸引力】！`;
+                                extraMem += `\n\n🌌【跨时空灵魂羁绊法则】：虽然你处于这个过去/平行的时空，理应完全不认识现在的玩家。但你们在主世界/未来的羁绊记忆是：\n${recallMemory(s) || '空白'}\n！！！【最高红线】：请在符合当前时代设定的前提下，对面前的玩家表现出一种【莫名的灵魂熟悉感】、【似曾相识的心悸】或【宿命般的吸引力】！`;
                             }
                             // 场景D：私人影院 或 深夜居酒屋
                             else if (sysMsg.content.includes('大银幕放映机') || sysMsg.content.includes('吧台老板为你端上一杯')) {
-                                extraMem += `\n\n🧠【核心潜意识记忆】：${s.memory || '无'}`;
+                                extraMem += `\n\n🧠【核心潜意识记忆】：${recallMemory(s) || '无'}`;
                             }
 
                             // 强行注入大脑
@@ -27041,7 +27031,7 @@ heart { color: #FF6B81; }
             if (s) {
                 npcPrompt = s.prompt || npcPrompt;
                 let recentWeChat = s.history.slice(-8).filter(m => m.content && !m.sys).map(m => `${m.side==='me'?'玩家':'你'}: ${m.content.replace(/<[^>]*>/g, '')}`).join('\n');
-                extraMemory = `\n\n【你的潜意识核心记忆】：${s.memory || '无'}\n【你们最近在微信/线下的记录】：\n${recentWeChat || '无'}\n（注：你们现在是在论坛私信，你可以装不认识或者披马甲，但你潜意识里清楚你们在现实中发生过什么，请展现出这种反差感！）`;
+                extraMemory = `\n\n【你的潜意识核心记忆】：${recallMemory(s) || '无'}\n【你们最近在微信/线下的记录】：\n${recentWeChat || '无'}\n（注：你们现在是在论坛私信，你可以装不认识或者披马甲，但你潜意识里清楚你们在现实中发生过什么，请展现出这种反差感！）`;
             }
         }
         
@@ -27074,21 +27064,18 @@ heart { color: #FF6B81; }
         }
     };
 
-    // ================= 3. 终极一键全域回忆提炼 (无视平台，囊括一切) =================
+    // 手动总结绑定发起时的角色，切换面板不改变写入对象。
     window.triggerManualSummary = async function() {
-        const sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-        const s = (window.sessions || []).find(x => String(x.id) === String(sid));
-        if(!s) return;
+        const s = memoryOwner;
+        if (!s || !ownsMemoryPanel(s) || manualJobs.has(s)) return;
         const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
         if(!api.key) return alert("请先去设置配置 API Key");
         
-        const btn = document.getElementById('btnAiSummary');
-        const oldHtml = btn.innerHTML;
-        btn.innerHTML = '⏳ 正在融会贯通多重宇宙的回忆...';
-        btn.style.pointerEvents = 'none';
-
+        const history = s.history.slice();
+        const snapshot = history.map(memoryText);
+        const scope = ChatLog.capture(s, 'chat');
         // 💥 终极修复：把所有的 m.sys（系统记忆）也全抓出来！绝不遗漏任何一场看电影或时空穿梭！
-        const cleanHistory = s.history.map(m => {
+        const cleanHistory = history.map(m => {
             // 如果是系统记忆（包含了影院、大地图、居酒屋、时空机的梦境记录）
             if (m.sys) return `[世界线变动记录]: ${m.sys}`;
 
@@ -27138,36 +27125,32 @@ heart { color: #FF6B81; }
         
         注意：直接输出纯文本档案，绝不加 Markdown 代码块！`;
 
+        manualJobs.add(s);
+        refreshAutoMemory(s);
         try {
             let endpoint = api.url.trim().replace(/\/+$/, '');
             if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
 
             const res = await fetch(endpoint, {
-                method: 'POST',
+                method: 'POST', memoryRequest: true,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
                 body: JSON.stringify({ model: api.model, messages: [{role: "user", content: prompt}], temperature: 0.8 })
             });
             
-            const json = await res.json();
-            if(json.error) throw new Error(json.error.message);
-            const summary = json.choices[0].message.content.trim();
-            
+            if (!res.ok) throw new Error('摘要请求失败 ' + res.status);
+            const summary = readSummary(await res.json());
+            if (!scope.valid() || !history.every((m,i) => s.history[i] === m && memoryText(m) === snapshot[i])) {
+                if (ownsMemoryPanel(s)) window.pandaAlert?.('聊天记录已有变动，请重新提炼。');
+                return;
+            }
             const d = new Date();
-            const dateStr = `[${d.getMonth()+1}月${d.getDate()}日 记忆凝结]`;
-            
-            let box = document.getElementById('memoryPanelText');
-            if (box.value.trim()) box.value = box.value + '\n\n' + dateStr + '\n' + summary;
-            else box.value = dateStr + '\n' + summary;
-            
-            s.memory = box.value;
-            if(typeof window.saveSessions === 'function') window.saveSessions();
-            
-            if(window.pandaAlert) window.pandaAlert("✅ 跨时空记忆提取成功！\n\n已成功将大地图偶遇、看电影、喝酒、时空机梦境、微信和论坛的记录全部打包写入灵魂深处！");
+            appendManualMemory(s, `[${d.getMonth()+1}月${d.getDate()}日 记忆凝结]\n${summary}`);
+            if (ownsMemoryPanel(s)) window.pandaAlert?.('提炼结果已追加到此角色的记忆库。');
         } catch(e) {
-            if(window.pandaAlert) window.pandaAlert("提取失败: " + e.message); else alert("失败: " + e.message);
+            if (ownsMemoryPanel(s)) window.pandaAlert?.('提炼失败，已保留原有记忆。');
         } finally {
-            btn.innerHTML = oldHtml;
-            btn.style.pointerEvents = 'auto';
+            manualJobs.delete(s);
+            refreshAutoMemory(s);
         }
     };
 
@@ -27489,22 +27472,6 @@ body {
         window.tmpAv = null;
         renderPersona();
         if (typeof window.renderCCPersonas === 'function') window.renderCCPersonas();
-    };
-    // 6. 多选删除确认
-    window.confirmBatchDelete = async function() {
-        if(window.batchSelectedMsgs.length===0) return window.cancelBatchDelete();
-        const ok = window.pandaConfirm ? await window.pandaConfirm("确定删除选中的 "+window.batchSelectedMsgs.length+" 条消息吗？","批量删除") : confirm("删除?");
-        if(!ok) return;
-        const s=(window.sessions||[]).find(x=>String(x.id)===String(currentSessionId));
-        if(s&&s.history){window.batchSelectedMsgs.sort((a,b)=>b-a).forEach(idx=>s.history.splice(idx,1));saveSessions();}
-        window.cancelBatchDelete(); 
-        
-        // 🔥 核心修复：按真实挂载的界面刷新 —— 线下剧场的 appView 里只有 #novelBox，微信里没有
-        if (document.getElementById('novelBox')) {
-            if (typeof renderNovelContent === 'function') renderNovelContent();
-        } else if (typeof renderChatRoom === 'function') {
-            renderChatRoom();
-        }
     };
 
 })();

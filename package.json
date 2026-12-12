@@ -1,0 +1,11 @@
+{
+  "name": "shikongji-regression-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs && node test-novel-delete.js"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "jsdom": "31.0.1"
+  }
+}
