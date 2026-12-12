@@ -1,0 +1,30 @@
+时空机桌面第二屏默认配图
+
+Photos from Unsplash; local cropped/toned versions embedded in index.html.
+License: https://unsplash.com/license
+User-uploaded photos take precedence. No remote image request is needed for defaults.
+
+rose
+https://images.unsplash.com/photo-1518895949257-7621c3c786d7
+https://images.unsplash.com/photo-1490312278390-ab64016e0aa9
+sea
+https://images.unsplash.com/photo-1507525428034-b723cf961d3e
+https://images.unsplash.com/photo-1473116763249-2faaef81ccda
+latte
+https://images.unsplash.com/photo-1498804103079-a6351b050096
+https://images.unsplash.com/photo-1455390582262-044cdead277a
+matcha
+https://images.unsplash.com/photo-1513836279014-a89f7a76ae86
+https://images.unsplash.com/photo-1501004318641-b39e6451bec6
+lilac
+https://images.unsplash.com/photo-1490312278390-ab64016e0aa9
+https://images.unsplash.com/photo-1516979187457-637abb4f9353
+apricot
+https://images.unsplash.com/photo-1473116763249-2faaef81ccda
+https://images.unsplash.com/photo-1507525428034-b723cf961d3e
+fog
+https://images.unsplash.com/photo-1470770841072-f978cf4d019e
+https://images.unsplash.com/photo-1464822759023-fed622ff2c3b
+night
+https://images.unsplash.com/photo-1519681393784-d120267933ba
+https://images.unsplash.com/photo-1475924156734-496f6cac6ec1
