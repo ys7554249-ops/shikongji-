@@ -8868,6 +8868,14 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
 })();
 </script>
 
+<style>
+#stickerGroupTabs .sk-sticker-tab{flex:none;padding:7px 12px;border:0;border-radius:20px;white-space:nowrap;cursor:pointer;background:#f2eff2;color:#524954;font:500 12px/1.5 system-ui}
+#stickerGroupTabs .sk-sticker-tab[aria-pressed=true]{background:var(--primary-color,#83617b);color:white}
+#stickerGrid .sk-sticker-tile{position:relative;min-width:0;aspect-ratio:1}
+#stickerGrid .sk-send-sticker{border:0;background:transparent;padding:2px;width:100%;height:100%;cursor:pointer;display:grid;place-items:center}
+#stickerGrid .sk-send-sticker img{display:block;width:100%;height:100%;object-fit:contain;min-height:0}
+#stickerGrid .sk-delete-sticker{position:absolute;right:-3px;top:-3px;width:20px;height:20px;border:1px solid white;padding:0;line-height:16px;border-radius:50%;background:#a44c60;color:white;cursor:pointer}
+</style>
 <!-- ================== 📦 表情包仓库 (原生数据库突破存储限制版) ================== -->
 <script>
 (function() {
@@ -8913,6 +8921,27 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
         }
     };
 
+    // Shipped assets never enter the editable sticker library or its backups.
+    const builtins = [["blue", "蓝莓团子", "你好呀 收到 加油 对不起 晚安 啊 嘿嘿 喜欢你 喝奶茶 好奇 听歌 抱抱 再见 嗯 在吗 玩游戏"], ["pink", "蜜桃软兔", "好耶 睡觉啦 喝奶茶 在吗 加油 嗯 抱抱 哼 好喜欢 哈哈哈 好累 哇 无语 OK 呜呜 来了"]].map(([key,name,labels])=>Object.freeze({id:'sk-builtin-'+key,name,items:Object.freeze(labels.split(' ').map((label,i)=>`[${name}·${label}]./assets/stickers/${key}-${String(i+1).padStart(2,'0')}.svg`))}));
+    const builtItems=builtins.flatMap(g=>g.items);
+    const unpack=entry=>{const s=typeof entry==='string'?entry.trim():'';const m=s.match(/^\[([^\]]*)\]([\s\S]+)$/);return {name:m?m[1].trim():'',url:m?m[2].trim():s}};
+    const shipped=new Map(builtItems.map(e=>{const {name,url}=unpack(e);return [url,name]}));
+    window.stickerLabelFor=msg=>msg?.type==='img'?(shipped.get(msg.content)||String(msg.stickerMeaning||'').trim().slice(0,120)):'';
+    window.readStickerCatalog=async function(){
+      // A model reply may precede the first visit to the picker; do not hide imported packs.
+      if(!Array.isArray(window.savedStickers)||!window.savedStickers.some(g=>typeof g==='string'||g?.items?.length)){
+        try{const data=await stickerDB.get();if(data){const imported=JSON.parse(data);if(Array.isArray(imported))window.savedStickers=imported;}}catch(e){}
+      }
+      return window.allStickerItems().concat(builtItems);
+    };
+    window.chooseChatSticker=function(entries,intent){
+      const target=String(intent||'').trim();if(!target)return null;
+      const list=entries.map(unpack).filter(x=>x.name&&x.url);
+      const exact=list.find(x=>x.name===target);if(exact)return exact;
+      const short=list.filter(x=>x.name.split('·').at(-1)===target);
+      return short.length===1?short[0]:null;
+    };
+
     window.savedStickers = [];
     window.currentStickerGroup = null;
 
@@ -8926,14 +8955,14 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
         if (!window.savedStickers.length) {
             window.savedStickers = [{ id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: '默认表情包', items: [] }];
         }
-        if (!window.savedStickers.find(g => g.id === window.currentStickerGroup)) {
-            window.currentStickerGroup = window.savedStickers[0].id;
+        if (!builtins.some(g=>g.id===window.currentStickerGroup) && !window.savedStickers.some(g => g.id === window.currentStickerGroup)) {
+            window.currentStickerGroup = window.savedStickers.find(g=>g.items.length)?.id || builtins[0].id;
         }
         return window.savedStickers;
     };
     window.getStickerGroup = function(id) {
         const groups = window.ensureStickerGroups();
-        return groups.find(g => g.id === (id || window.currentStickerGroup)) || groups[0];
+        return builtins.concat(groups).find(g => g.id === (id || window.currentStickerGroup)) || groups[0];
     };
     window.allStickerItems = function() {
         const out = [];
@@ -9045,27 +9074,26 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
         const grid = document.getElementById('stickerGrid');
         if (!grid) return;
         const tabsEl = document.getElementById('stickerGroupTabs');
-        const groups = window.ensureStickerGroups();
-        if (tabsEl) {
-            tabsEl.innerHTML = groups.map(g => {
-                const active = g.id === window.currentStickerGroup;
-                return `<div onclick="window.switchStickerGroup('${g.id}')" style="flex-shrink:0; padding:6px 12px; border-radius:16px; font-size:12px; font-weight:bold; cursor:pointer; white-space:nowrap; ${active ? 'background:#3D7EFF; color:#fff;' : 'background:#F0F1F3; color:#555;'}">${escHtml(g.name)} (${(g.items || []).length})</div>`;
-            }).join('');
-        }
-        const group = window.getStickerGroup();
-        grid.innerHTML = (group.items || []).map((s, i) => {
-            let imgUrl = s;
-            if (typeof s === 'string' && s.startsWith('[')) {
-                const match = s.match(/^\[(.*?)\](.*)/);
-                if (match) imgUrl = match[2];
+        const groups = builtins.concat(window.ensureStickerGroups());
+        if(tabsEl){
+            tabsEl.textContent='';
+            for(const g of groups){
+                const btn=document.createElement('button');btn.type='button';btn.className='sk-sticker-tab';btn.dataset.group=g.id;
+                btn.textContent=g.name+' ('+g.items.length+')';btn.setAttribute('aria-pressed',String(g.id===window.currentStickerGroup));
+                btn.onclick=()=>window.switchStickerGroup(g.id);tabsEl.append(btn);
             }
-            return `
-            <div style="position:relative; width:100%; aspect-ratio:1; border-radius:8px; border:1px solid #eee; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 2px 5px rgba(0,0,0,0.02);">
-                <img src="${imgUrl}" style="max-width:80%; max-height:80%; object-fit:contain; border-radius:5px;" onclick="window.sendSavedSticker(${i})">
-                <div onclick="window.deleteSticker(${i}, event)" style="position:absolute; top:-5px; right:-5px; width:18px; height:18px; background:rgba(255,59,48,0.9); color:white; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; line-height:1; font-weight:bold; border:2px solid #fff; z-index:10; box-shadow:0 2px 4px rgba(0,0,0,0.2);">×</div>
-            </div>
-            `;
-        }).join("");
+        }
+        const group=window.getStickerGroup(),fixed=builtins.includes(group);
+        grid.textContent='';grid.style.gridTemplateColumns=fixed?'repeat(4,minmax(0,1fr))':'repeat(6,minmax(0,1fr))';
+        group.items.forEach((entry,i)=>{
+            const {name,url}=unpack(entry);if(!url)return;
+            const tile=document.createElement('div');tile.className='sk-sticker-tile';
+            const button=document.createElement('button');button.type='button';button.className='sk-send-sticker';
+            button.setAttribute('aria-label',(name||'我的表情')+'，发送');button.onclick=()=>window.sendSavedSticker(i);
+            const img=document.createElement('img');img.src=url;img.alt=name||'表情';img.loading='lazy';button.append(img);tile.append(button);
+            if(!fixed){const del=document.createElement('button');del.type='button';del.className='sk-delete-sticker';del.textContent='×';del.setAttribute('aria-label','删除 '+(name||'这张表情'));del.onclick=e=>window.deleteSticker(i,e);tile.append(del);}
+            grid.append(tile);
+        });
     };
 
     // 6. 发送表情 (附带给AI塞含义的神奇操作)
@@ -9080,20 +9108,16 @@ body .ts-other-bubble:has(input[type="radio"] + .interface) {
             // 🔥 核心修复：用 .trim() 无情清理链接前后的所有空格换行，防止图片裂开！
             if (match) { meaning = match[1].trim(); imgUrl = match[2].trim(); }
         }
-        pushMsg({side:'me', type:'img', content: imgUrl.trim()});
+        const recipient=ChatLog.active();if(!recipient)return;
+        pushMsg({side:'me',type:'img',content:imgUrl.trim(),stickerMeaning:meaning||'自定义表情',targetSessionId:recipient.id,mode:'chat'});
         closeModal('stickerModal');
-        // 不自动触发 AI，把表情含义暂存，随下一条消息一起带给 AI
-        const recipient = ChatLog.active();
-        if (!recipient) return;
-        const aiPrompt = meaning ? '[玩家刚发了一个表情，含义是：' + meaning + ']' : '[玩家刚发了一个表情]';
-        queueChatHint(recipient, aiPrompt);
     };
-
 
     // 7. 删除表情
     window.deleteSticker = async function(i, e) {
         e.stopPropagation(); // 防止误触发送
         const group = window.getStickerGroup();
+        if(builtins.includes(group)||!Number.isInteger(i)||i<0||i>=group.items.length)return;
         group.items.splice(i, 1);
         if (typeof stickerDB !== 'undefined') {
             await stickerDB.save(JSON.stringify(window.savedStickers));
@@ -13539,62 +13563,9 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             if(lastMsg) sName = lastMsg.senderName;
         }
 
-        let stickers = [];
-        if (window.ensureStickerGroups && window.allStickerItems) {
-            window.ensureStickerGroups();
-            stickers = window.allStickerItems();
-        }
-        if (stickers.length === 0) {
-            try {
-                await new Promise((resolve) => {
-                    const req = indexedDB.open('Panda_Sticker_DB', 1);
-                    req.onsuccess = (e) => {
-                        const db = e.target.result;
-                        if (!db.objectStoreNames.contains('stickers')) return resolve();
-                        const tx = db.transaction('stickers', 'readonly');
-                        const getReq = tx.objectStore('stickers').get('my_stickers');
-                        getReq.onsuccess = (ev) => {
-                            if(ev.target.result) {
-                                try { window.savedStickers = JSON.parse(ev.target.result); } catch(e) {}
-                                if (window.ensureStickerGroups) { window.ensureStickerGroups(); stickers = window.allStickerItems(); }
-                            }
-                            resolve();
-                        };
-                        getReq.onerror = resolve;
-                    };
-                    req.onerror = resolve;
-                });
-            } catch(e) {}
-            if (stickers.length === 0) {
-                try {
-                    const raw = JSON.parse(localStorage.getItem('panda_stickers') || '[]');
-                    window.savedStickers = raw;
-                    if (window.ensureStickerGroups) { window.ensureStickerGroups(); stickers = window.allStickerItems(); }
-                } catch(e){}
-            }
-        }
-
-        if (stickers.length > 0) {
-            let chosenSticker = stickers[Math.floor(Math.random() * stickers.length)];
-            
-            // 🎯 如果 AI 明确指定了发哪个表情，去库里精确匹配！
-            if (intent) {
-                let matches = stickers.filter(s => {
-                    let m = typeof s === 'string' ? s.match(/^\[(.*?)\]/) : null;
-                    return m && (m[1].includes(intent) || intent.includes(m[1]));
-                });
-                if (matches.length > 0) chosenSticker = matches[Math.floor(Math.random() * matches.length)];
-            }
-
-            let imgUrl = chosenSticker;
-            if (typeof chosenSticker === 'string' && chosenSticker.startsWith('[')) {
-                const m = chosenSticker.match(/^\[(.*?)\](.*)/);
-                if (m) imgUrl = m[2].trim();
-            }
-            if (scope.valid()) window.pushMsg({mode: scope.mode, targetSessionId: session.id, side: 'other', type: 'img', content: imgUrl, senderName: sName});
-        } else {
-            if (scope.valid()) window.pushMsg({targetSessionId: session.id, mode: scope.mode, side: 'other', type: 'text', content: `( 翻遍了口袋没找着表情包... )`, senderName: sName});
-        }
+        const stickers=await window.readStickerCatalog();
+        const hit=window.chooseChatSticker(stickers,intent);
+        if(hit && scope.valid())window.pushMsg({mode:scope.mode,targetSessionId:session.id,side:'other',type:'img',content:hit.url,stickerMeaning:hit.name,senderName:sName});
     };
 
   
@@ -14926,7 +14897,7 @@ ${lines}${profileCtx()}
         
         let hasImage = false; 
         const lastUserMsg = s.history.slice().reverse().find(m => m.side === 'me');
-        if (lastUserMsg && lastUserMsg.type === 'img' && !injectedContent) hasImage = true;
+        if (lastUserMsg && lastUserMsg.type === 'img' && !window.stickerLabelFor(lastUserMsg) && !injectedContent) hasImage = true;
 
         recentMsgs.forEach(m => {
             let role = m.side === 'me' ? 'user' : 'assistant';
@@ -14940,6 +14911,8 @@ ${lines}${profileCtx()}
             // 👆 修复结束
 
           if (m.type === 'img') {
+    const stickerName=window.stickerLabelFor(m);
+    if(stickerName){messages.push({role,content:(s.type==='group'&&m.senderName?m.senderName+'：':'')+'[发送了表情：'+stickerName+']'});return;}
     // 获取当前用户设置的模型名称
     const apiSet = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
     const currentModel = (apiSet.model || '').toLowerCase();
@@ -15020,30 +14993,11 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
 
         if(ttsSet.toggle) injectCmd += `\n想发语音加 \`[VOICE: 语音内容]\`。`;
         
-        // 🧠 智能读取本地表情包库，生成菜单
-        let stks = [];
-        try {
-            if (window.ensureStickerGroups && window.allStickerItems) {
-                if (!Array.isArray(window.savedStickers) || window.savedStickers.length === 0) {
-                    const raw = JSON.parse(localStorage.getItem('panda_stickers') || '[]');
-                    if (Array.isArray(raw) && raw.length) window.savedStickers = raw;
-                }
-                window.ensureStickerGroups();
-                stks = window.allStickerItems();
-            } else {
-                stks = window.savedStickers || JSON.parse(localStorage.getItem('panda_stickers')||'[]');
-            }
-        } catch(e){}
-        let stkMeanings = [];
-        stks.forEach(s => { if(typeof s === 'string') { let m = s.match(/^\[(.*?)\]/); if(m) stkMeanings.push(m[1]); }});
-        
-        if (stkMeanings.length > 0) {
-            let uniqueStks = [...new Set(stkMeanings)].join(', ');
-            injectCmd += `\n想发表情必须严格从以下库中选：(${uniqueStks})，格式为 \`[STICKER: 对应表情的含义]\`。如果没有符合当前语境的表情，绝对不要发！`;
-        } else {
-            injectCmd += `\n想发表情加 \`[STICKER]\`。`;
+        if(reqMode==='chat'){
+            const entries=await window.readStickerCatalog();if(!scope.valid())return;
+            const names=[...new Set(entries.map(s=>typeof s==='string'&&s.match(/^\[([^\]]+)\]/)?.[1]).filter(Boolean))];
+            if(names.length)injectCmd+='\n表情可选，不必每轮发。对话合适时，用 [STICKER: 完整名称] 从库中选一张，带组名时不要省略。没有合适的就只说话。可用：'+names.join('、');
         }
-        
         injectCmd += `\n想给玩家打钱加 \`[微信转账: 金额]\`。如果玩家给你发转账，同意收下加 \`[ACCEPT]\`，拒绝加 \`[REFUND]\`。`;
         if (reqMode === 'chat') {
             messages[0].content += `\n\n【🚨线上规则】${injectCmd}\n1. 我们现在是在手机微信上打字聊天！你们不在一起！\n2. 【最严红线】绝对禁止在普通文字里用括号描写动作、心理和神态！\n3. 必须连发多条短消息，每句一行！\n4. 像真实网聊一样，每句话结尾绝对不准加逗号和句号！\n5. ！！！【警告】！！！严禁自己打出“[语音]”这种文字，想发语音用 [VOICE] 标签！\n6. 🔮【心声法则】：在每次回复的最后，必须另起一行加上 \`[状态心声: 你的当前动作 (你的真实内心独白)]\`，例如：[状态心声: 靠在沙发上 (其实很高兴)]。绝对不能漏掉！`;
@@ -15160,7 +15114,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                 line = line.replace(/\|\|SPECIAL_BLOCK_(\d+)\|\|/g, (m, p1) => specialBlocks[p1]);
 
                 let textContent = line;
-                if (s.type === 'group') {
+                if (s.type === 'group' && !line.startsWith('[')) {
                     const match = line.match(/^([^:：]{1,10})[:：](.*)/);
                     if (match) {
                         currentSpeaker = match[1].trim(); 
