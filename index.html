@@ -3345,6 +3345,8 @@ const VoiceLine = (() => {
         
         
           function handleGlobalBack() {
+    const greetings=document.getElementById('greetingManager');
+    if (greetings) { greetings.goBack(); return; }
     if (VoiceLine.back()) return;
     window.stopChatVoice?.();
     const app = document.getElementById('appView');
@@ -21419,6 +21421,12 @@ ${npcListStr}
                     <div class="ios-row"><span class="ios-label" style="width:60px">名字</span><input id="charNameInput" class="ios-input" value="${s.name}" placeholder="输入名字"></div>
                 </div>
 
+                <div class="ios-card">
+                    <button type="button" id="_tavern_greeting_btn" class="ios-row">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-6 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 8h10M7 13h6"/></svg>
+                        <span>开场白<small></small></span>
+                    </button>
+                </div>
                 <!-- 千人千面：专属声音 -->
                 <div class="ios-card">
                     <div style="padding:15px;border-bottom:1px solid #f0f0f0;font-size:14px;color:#5E35B1;font-weight:bold;display:flex;align-items:center;gap:6px;">
@@ -21511,6 +21519,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             </div>`;
 
         bindMemoryEditor(document.getElementById('charMemory'), s);
+        window.bindGreetingButton(s);
     };
 
     window.saveCharSettings = function() { 
@@ -25692,7 +25701,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         globalSessions.push(newContact);
         if (typeof window.saveSessions === 'function') window.saveSessions();
         if (typeof window.renderWeChatMain === 'function') window.renderWeChatMain(); 
-        if (window.pandaAlert) window.pandaAlert(`✅ 已添加新朋友：${name}\n快去点开TA的资料，捏一个详细人设吧！`);
+        if (window.pandaAlert) window.pandaAlert(`✅ 已添加新朋友：${name}\n点开聊天右上角的角色资料，即可设置人设和多条开场白。`);
         else alert(`已添加新朋友：${name}`);
         const menu = document.getElementById('plusMenu'); if (menu) menu.classList.remove('show');
     };
@@ -27123,6 +27132,40 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 <!-- ================== 发卡与导入系统 结束 ================== -->
 <!-- ================== 🎴 酒馆卡开场白选择器 & HTML渲染引擎 (对齐乙女小手机) ================== -->
 <style>
+#_tavern_greeting_btn{display:flex;align-items:center;gap:13px;width:100%;text-align:left;border:0;cursor:pointer;font:inherit}
+#_tavern_greeting_btn svg{width:24px;height:24px;color:var(--sl-accent);flex:none}
+#_tavern_greeting_btn span{flex:1;font-size:16px;font-weight:600}
+#_tavern_greeting_btn small{display:block;margin-top:4px;color:var(--sl-muted);font-size:12px;font-weight:400}
+#_tavern_greeting_btn:after{content:'›';font:24px Georgia;color:var(--sl-accent)}
+#greetingManager{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;background:#19132068;z-index:98000;--gp:var(--sl-accent,#96596c);--edge:var(--sl-edge,#ebdee1);--paper:var(--sl-paper,#faf5f5);--surface:var(--sl-surface,#fff);--muted:var(--sl-muted,#786871);color:var(--sl-ink,#47313a)}
+#greetingManager section{width:min(100%,500px);display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;overflow:hidden;background:var(--paper);border-radius:26px 26px 0 0;box-shadow:0 -7px 48px #2d14251a;padding:0 16px max(14px,env(safe-area-inset-bottom))}
+#greetingManager button{cursor:pointer;appearance:none;color:var(--gp);font:inherit;font-size:14px;background:transparent;border:none;padding:0 12px;min-height:43px;touch-action:manipulation}
+#greetingManager button:disabled{opacity:.56;cursor:default}
+#greetingManager button:active{opacity:.72}
+#greetingManager header,#greetingManager footer,#greetingManager .gpMeta,#greetingManager .gpBar,#greetingManager .gpSaved{display:flex;align-items:center}
+#greetingManager header{justify-content:space-between;padding:10px 0 0 4px;flex:none}
+#greetingManager h2{font-size:18px;margin:0;color:inherit}
+#greetingManager .gpBody{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+#greetingManager .gpNote{font-size:13px;line-height:1.65;margin:4px 4px 14px;color:var(--muted)}
+#greetingManager .gpCard,#greetingManager .gpBase{border-radius:17px;background:var(--surface);border:1px solid var(--edge);margin-bottom:10px;width:100%;box-sizing:border-box}
+#greetingManager .gpActive{border-color:var(--gp)}
+#greetingManager ._gp_item{width:100%;padding:15px;text-align:left;color:inherit}
+#greetingManager .gpMeta{gap:8px;font-weight:600;color:var(--gp);font-size:13px;margin-bottom:8px}
+#greetingManager .gpMeta b{font-size:11px;border-radius:12px;background:var(--gp);color:var(--sl-on,#fff);padding:3px 9px}
+#greetingManager small{margin-left:auto;font-size:12px;color:var(--muted);font-weight:400}
+#greetingManager .gpText{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:pre-line;overflow-wrap:anywhere;font-size:15px;line-height:1.6}
+#greetingManager .gpBar{padding:0 4px;border-top:1px solid var(--edge)}
+#greetingManager .gpReset{margin-left:auto}
+#greetingManager .gpDelete{color:#b44854}
+html[data-letter=night] #greetingManager .gpDelete{color:#ffa4ab}
+#greetingManager .gpInput{border:1px solid var(--edge);border-radius:16px;color:inherit;background:var(--surface);padding:15px;font:inherit;font-size:16px;line-height:1.65;user-select:text;-webkit-user-select:text;display:block;width:100%;height:36vh;height:36dvh;min-height:124px;box-sizing:border-box;resize:vertical;outline-color:var(--gp)}
+#greetingManager summary{color:var(--muted);cursor:pointer;font-size:14px;padding:12px 4px}
+#greetingManager .gpSaved{border-top:1px solid var(--edge);justify-content:space-between;padding:8px 4px}
+#greetingManager .gpRestore{flex:none}
+#greetingManager footer{padding-top:10px;gap:10px;flex:none}
+#greetingManager footer button{background:var(--surface);border:1px solid var(--edge);border-radius:15px;min-height:46px;flex:1;font-weight:600}
+#greetingManager .gpMain{background:var(--gp);color:var(--sl-on,#fff);border:none}
+
 /* 酒馆卡自定义标签兜底渲染 */
 mp3, ch1, ch2, um1, um2, bqb, nar, status, ztl, 
 thinking, inner, monologue, heart {
@@ -27147,152 +27190,223 @@ heart { color: #FF6B81; }
 (function() {
     console.log("🎴 正在加载：酒馆卡开场白选择器 & HTML渲染增强引擎...");
 
-    // ===== 1. 进入聊天时：酒馆卡且还没选过开场白 → 弹选择器 =====
-    const _origEnterChatRoom = window.enterChatRoom || (typeof enterChatRoom === 'function' ? enterChatRoom : null);
-    window.enterChatRoom = function(id) {
-        if (_origEnterChatRoom) _origEnterChatRoom.apply(this, arguments);
-        setTimeout(() => {
-            let globalSessions = typeof sessions !== 'undefined' ? sessions : (window.sessions || []);
-            const s = globalSessions.find(x => String(x.id) === String(id));
-            if (!s || !s.isTavernCard || !s.altGreetings || s.altGreetings.length === 0) return;
-            const hasCharMsg = s.history.some(m => m.side === 'other');
-            if (hasCharMsg) return;
-            window._showTavernGreetingPicker(s, false);
-        }, 300);
-    };
-
-    // ===== 2. 开场白选择器 UI（独立保存每个开场白的聊天记录） =====
-    // 工具函数：获取当前开场白 slot 的 history
-    function _getSlotHistory(s) {
-        const gi = (typeof s.currentGreeting === 'number') ? s.currentGreeting : 0;
-        if (!s.greetHistories) s.greetHistories = {};
-        const key = 'g' + gi;
-        if (!s.greetHistories[key]) s.greetHistories[key] = s.history.filter(m => !m.sys) || [];
-        return s.greetHistories[key];
-    }
-    // 工具函数：保存当前 slot 的 history 到字典，再恢复目标 slot
-    function _switchSlot(s, fromGi, toGi, allGreetings) {
-        if (!s.greetHistories) s.greetHistories = {};
-        // 保存当前 slot（只保存非系统消息）
-        ChatLog.invalidate(s);
-        s.greetHistories['g' + fromGi] = s.history.filter(m => !m.sys);
-        // 加载目标 slot
-        const targetMsgs = s.greetHistories['g' + toGi];
-        const sysMsgs = s.history.filter(m => m.sys);
-        if (targetMsgs && targetMsgs.length > 0) {
-            // 目标 slot 有历史记录，恢复
-            s.history = [...sysMsgs, ...targetMsgs];
-        } else {
-            // 目标 slot 没有历史记录，用开场白初始化
-            const gtxt = allGreetings[toGi] || '';
-            s.greetHistories['g' + toGi] = gtxt ? [{ side: 'other', type: 'text', content: gtxt }] : [];
-            s.history = [...sysMsgs, ...s.greetHistories['g' + toGi]];
+    // A row owns its text, messages and automatic summary. The active row lives in
+    // s.history, never in a second (possibly stale) copy of the same conversation.
+    const personal = s => s && s.type !== 'group' && Array.isArray(s.history);
+    const welcome = m => !!m?.sys && !m.content && !m.type && /^(你们已经成功添加为好友|灵魂引渡成功)/.test(m.sys);
+    const validText = v => typeof v === 'string' && v.trim();
+    const seed = text => [{side:'other',type:'text',content:text}];
+    const untouched = r => !r.autoMemory && !r.memoryThrough && r.history.length === 1 &&
+        r.history[0].side === 'other' && r.history[0].type === 'text' && (!r.history[0].mode || r.history[0].mode==='chat') && r.history[0].content === r.text;
+    const used = r => !!(r.history.length || r.autoMemory || r.memoryThrough);
+    function greetingBook(s) {
+        const texts = [s.tavernFirstMsg, ...(Array.isArray(s.altGreetings) ? s.altGreetings : [])];
+        const header = welcome(s.history[0]) ? [s.history[0]] : [];
+        const live = s.history.slice(header.length);
+        const current = Number.isInteger(s.currentGreeting) ? s.currentGreeting : 0;
+        const archives = Array.isArray(s.greetingArchive) ? s.greetingArchive.slice() : [];
+        const book = {header, rows:[], archives};
+        function read(key, text='') {
+            const stored = s.greetHistories?.[key];
+            const summary = s.greetSummaries?.[key];
+            return {text, history:Array.isArray(stored) ? stored : [], autoMemory:summary?.autoMemory, memoryThrough:summary?.memoryThrough};
         }
-        s.currentGreeting = toGi;
+        book.base = read('original');
+        book.active = book.base;
+        texts.forEach((text,i) => {
+            const row = read('g'+i, text);
+            if (!validText(text)) {
+                if (i !== current && used(row)) archives.push({...row,text:'已保存的对话'});
+                return;
+            }
+            book.rows.push(row);
+            // A fresh imported card awaiting its first choice has no active opener.
+            if (i === current && (live.length || s.autoMemory || s.memoryThrough || s.greetingStarted)) book.active = row;
+        });
+        Object.assign(book.active,{history:live,autoMemory:s.autoMemory,memoryThrough:s.memoryThrough});
+        return book;
     }
+    function writeBook(s, book, target=book.active, restart=false, refresh=false) {
+        const {rows,base,archives,header}=book;
+        const switching = target !== book.active || restart || refresh;
+        if (switching && target !== base && (restart || !used(target))) {
+            Object.assign(target,{history:seed(target.text),autoMemory:undefined,memoryThrough:undefined});
+        }
+        const histories={}, summaries={};
+        function stash(key,row) {
+            if (row === target || !used(row)) return;
+            histories[key]=row.history;
+            if (row.autoMemory || row.memoryThrough) summaries[key]={autoMemory:row.autoMemory,memoryThrough:row.memoryThrough};
+        }
+        stash('original',base);
+        rows.forEach((r,i)=>stash('g'+i,r));
+        Object.assign(s,{
+            tavernFirstMsg:rows[0]?.text || '', altGreetings:rows.slice(1).map(r=>r.text),
+            currentGreeting:rows.indexOf(target), greetingStarted:target !== base,
+            greetHistories:histories, greetSummaries:summaries, greetingArchive:archives
+        });
+        if (switching) {
+            ChatLog.invalidate(s);
+            ChatLog.leaveSelection();
+            window.clearQuote?.();
+            chatHints.delete(s);
+            s.history=[...header,...target.history];
+            for (const k of ['autoMemory','memoryThrough']) {
+                if (target[k] !== undefined) s[k]=target[k]; else delete s[k];
+            }
+            window.chatRenderLimitCount=30;
+        }
+        // Save a completed edit now, including the latest messages in the same snapshot.
+        try { localStorage.setItem('panda_sessions',JSON.stringify(window.sessions)); }
+        catch(e) { window.saveSessions(); window.pandaAlert('暂时无法写入存档，请先不要退出，稍后再试。'); }
+        if (switching) ChatLog.refresh(s,ChatLog.view());
+        updateGreetingButton(s);
+    }
+    function updateGreetingButton(s) {
+        const btn=document.getElementById('_tavern_greeting_btn');
+        if (!btn || ChatLog.active()!==s) return;
+        const book=greetingBook(s), n=book.rows.length, i=book.rows.indexOf(book.active);
+        btn.querySelector('small').textContent=n ? `${n} 条开场白 · ${i<0?'尚未使用开场白':'当前使用第 '+(i+1)+' 条'}` : '添加第一条开场白';
+        if (book.archives.length) btn.querySelector('small').textContent+=` · 已归档 ${book.archives.length}`;
+        btn.onclick=()=>window._showTavernGreetingPicker(s,true);
+    }
+    window.bindGreetingButton=updateGreetingButton;
+    const enterBeforeGreetings=window.enterChatRoom;
+    window.enterChatRoom=function(id) {
+        document.getElementById('greetingManager')?.remove();
+        const result=enterBeforeGreetings.apply(this,arguments);
+        const s=ChatLog.active();
+        if (personal(s) && String(s.id)===String(id) && ChatLog.isVisible(s,'chat') && !s.greetingStarted && s.history.every(welcome)) {
+            const book=greetingBook(s);
+            if (book.rows.length) window._showTavernGreetingPicker(s,false);
+        }
+        return result;
+    };
 
     window._showTavernGreetingPicker = function(s, isSwitch) {
-        const firstMsg = s.tavernFirstMsg || '';
-        const altGreetings = s.altGreetings || [];
-        const allGreetings = [firstMsg, ...altGreetings];
-        const currentGi = (typeof s.currentGreeting === 'number') ? s.currentGreeting : 0;
-
-        const mask = document.createElement('div');
-        mask.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
-        mask.onclick = e => { if (e.target === mask) mask.remove(); };
-
-        const box = document.createElement('div');
-        box.style.cssText = 'width:100%;max-width:420px;max-height:80vh;background:#fff;border-radius:16px 16px 0 0;padding:20px 16px;padding-bottom:max(20px,env(safe-area-inset-bottom));overflow-y:auto;';
-
-        if (!s.greetHistories) s.greetHistories = {};
-
-        let listHtml = allGreetings.map((g, i) => {
-            const preview = (g || '').replace(/<[^>]+>/g, '').replace(/\n/g, ' ').slice(0, 80) + (g.length > 80 ? '...' : '');
-            const isCurrent = (i === currentGi);
-            const slotMsgs = s.greetHistories['g' + i];
-            const msgCount = slotMsgs ? slotMsgs.filter(m => !m.sys).length : 0;
-            const hasHistory = msgCount > 0;
-            return `<div class="_gp_item" data-gidx="${i}" style="cursor:pointer;padding:14px 16px;margin-bottom:10px;border-radius:12px;background:${isCurrent ? '#E8F5E9' : '#f8f8f8'};border:1px solid ${isCurrent ? '#07C160' : '#eee'};transition:transform 0.15s;">
-                <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                    <span style="font-size:12px;font-weight:bold;color:${isCurrent ? '#07C160' : '#888'};background:${isCurrent ? 'rgba(7,193,96,0.1)' : 'rgba(0,0,0,0.04)'};padding:2px 8px;border-radius:20px;">${i === 0 ? '默认' : '备选 ' + i}${isCurrent ? ' ✓' : ''}</span>
-                    ${hasHistory ? '<span style="font-size:10px;color:#999;">💬 ' + msgCount + ' 条记录</span>' : ''}
-                </div>
-                <div style="font-size:13px;color:#333;line-height:1.6;word-break:break-all;">${preview || '<span style="color:#ccc">（空）</span>'}</div>
-            </div>`;
-        }).join('');
-
-        box.innerHTML = `
-            <div style="text-align:center;margin-bottom:16px;">
-                <div style="font-size:16px;font-weight:bold;color:#111;">${isSwitch ? '切换开场白' : '选择开场白'}</div>
-                <div style="font-size:12px;color:#888;margin-top:4px;">共 ${allGreetings.length} 个开场白，每个开场白的聊天记录独立保存</div>
-            </div>
-            <div style="max-height:55vh;overflow-y:auto;">${listHtml}</div>
-            ${isSwitch ? '<div id="_gp_reset" style="text-align:center;padding:12px;margin-top:8px;color:#FF3B30;font-size:13px;cursor:pointer;font-weight:bold;">🗑 清空当前开场白的聊天记录</div>' : ''}
-        `;
-
-        mask.appendChild(box);
-        document.body.appendChild(mask);
-
-        box.querySelectorAll('._gp_item').forEach(el => {
-            el.onpointerdown = () => { el.style.transform = 'scale(0.97)'; };
-            el.onpointerup = el.onpointerleave = () => { el.style.transform = ''; };
-            el.onclick = () => {
-                const gi = parseInt(el.dataset.gidx);
-                const chosenText = allGreetings[gi] || '';
-                if (!chosenText && !s.greetHistories['g' + gi]) { alert('该开场白内容为空'); return; }
-                if (gi === currentGi && isSwitch) { mask.remove(); return; }
-                // 切换 slot：保存当前 → 加载目标
-                _switchSlot(s, currentGi, gi, allGreetings);
-                if (typeof window.saveSessions === 'function') window.saveSessions();
-                mask.remove();
-                if (typeof window.renderChatRoom === 'function') window.renderChatRoom();
-            };
-        });
-
-        const resetBtn = box.querySelector('#_gp_reset');
-        if (resetBtn) {
-            resetBtn.onclick = () => {
-                if (!confirm('确定清空当前开场白的聊天记录？（其他开场白不受影响）')) return;
-                const gi = (typeof s.currentGreeting === 'number') ? s.currentGreeting : 0;
-        ChatLog.invalidate(s);
-                const gtxt = allGreetings[gi] || '';
-                s.greetHistories['g' + gi] = gtxt ? [{ side: 'other', type: 'text', content: gtxt }] : [];
-                const sysMsgs = s.history.filter(m => m.sys);
-                s.history = [...sysMsgs, ...s.greetHistories['g' + gi]];
-                if (typeof window.saveSessions === 'function') window.saveSessions();
-                if (typeof window.renderChatRoom === 'function') window.renderChatRoom();
-            };
+        if (!personal(s) || s!==ChatLog.active() || currentMode==='call') return;
+        document.getElementById('greetingManager')?.remove();
+        const mask=document.createElement('div');
+        mask.id='greetingManager';
+        mask.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="gpTitle">
+            <header><h2 id="gpTitle"></h2><button id="gpClose" type="button">完成</button></header>
+            <div class="gpBody"></div><footer></footer></section>`;
+        document.body.append(mask);
+        const $=sel=>mask.querySelector(sel), body=$('.gpBody'), footer=$('footer');
+        const valid=()=>mask.isConnected && ChatLog.active()===s && currentMode!=='call' &&
+            (!isSwitch || document.getElementById('editCharModal').classList.contains('active'));
+        function node(parent, tag, cls, label) {
+            const el=document.createElement(tag);el.className=cls;el.textContent=label;parent.append(el);return el;
         }
-    };
-
-    // ===== 3. 在角色编辑菜单中注入"切换开场白"按钮 =====
-    const _origOpenEditChar = window.openEditChar;
-    window.openEditChar = function() {
-        if (_origOpenEditChar) _origOpenEditChar.apply(this, arguments);
-        setTimeout(() => {
-            let sid = typeof currentSessionId !== 'undefined' ? currentSessionId : window.currentSessionId;
-            let globalSessions = typeof sessions !== 'undefined' ? sessions : (window.sessions || []);
-            const s = globalSessions.find(x => String(x.id) === String(sid));
-            if (!s || !s.altGreetings || s.altGreetings.length === 0) return;
-            const sheetContent = document.getElementById('charSheetContent');
-            if (!sheetContent || document.getElementById('_tavern_greeting_btn')) return;
-            const firstCard = sheetContent.querySelector('.ios-card');
-            if (!firstCard) return;
-            const greetingCard = document.createElement('div');
-            greetingCard.className = 'ios-card';
-            greetingCard.id = '_tavern_greeting_btn';
-            greetingCard.style.cssText = 'box-shadow:0 2px 10px rgba(0,0,0,0.02);margin-bottom:15px;cursor:pointer;';
-            greetingCard.innerHTML = `
-                <div style="padding:15px;display:flex;justify-content:space-between;align-items:center;" onclick="window._showTavernGreetingPicker(window.sessions.find(x=>String(x.id)===String(window.currentSessionId||currentSessionId)), true)">
-                    <div>
-                        <div style="font-size:15px;color:#333;font-weight:600;">切换开场白</div>
-                        <div style="font-size:12px;color:#888;margin-top:3px;">共 ${s.altGreetings.length + 1} 个开场白可选，当前：${typeof s.currentGreeting === 'number' && s.currentGreeting > 0 ? '备选 ' + s.currentGreeting : '默认'}</div>
-                    </div>
-                    <span style="color:#C7C7CC;font-size:20px;">›</span>
-                </div>
-            `;
-            firstCard.parentNode.insertBefore(greetingCard, firstCard);
-        }, 200);
+        function button(parent, cls, label, run) {
+            const el=node(parent,'button',cls,label);el.type='button';
+            el.onclick=()=>{if(valid() && el.isConnected)run();else if(!valid())mask.remove();};
+            return el;
+        }
+        const ask=text=>window.pandaConfirm(text,'开场白');
+        const close=()=>mask.remove();
+        function page(title,back=close){
+            body.replaceChildren();footer.replaceChildren();body.scrollTop=0;
+            $('#gpTitle').textContent=title;
+            $('#gpClose').textContent=back===close?'完成':'取消';
+            mask.goBack=back;$('#gpClose').onclick=back;
+        }
+        mask.onclick=e=>{if(e.target===mask)mask.goBack();};
+        mask.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();mask.goBack();}};
+        function list(focusIndex){
+            page(isSwitch?'管理开场白':'选择开场白');
+            const book=greetingBook(s);
+            const {rows,base,active,archives}=book;
+            const hint=rows.length?'点一条开始或续聊。每条开场白的聊天记录单独保存。':'写下角色见到你时的第一句话。可以准备多个不同的开场。';
+            node(body,'p','gpNote',hint);
+            if (used(base)) {
+                const baseBtn=button(body,'gpBase',`原有聊天 · ${base.history.length} 条${active===base?'  ✓ 当前':'    返回 ›'}`,()=>{
+                    const b=greetingBook(s);if(b.active!==b.base)writeBook(s,b,b.base);close();
+                });
+                baseBtn.disabled=active===base;
+            }
+            rows.forEach((r,i)=>{
+                const card=node(body,'div','gpCard'+(active===r?' gpActive':''),'');
+                const select=button(card,'_gp_item','',()=>{
+                    const b=greetingBook(s), row=b.rows[i];
+                    if(!row)return list();
+                    if(b.active!==row || !used(row))writeBook(s,b,row,!used(row));
+                    close();
+                });
+                select.dataset.gidx=i;
+                const meta=node(select,'span','gpMeta',`开场白 ${String(i+1).padStart(2,'0')}`);
+                if(active===r)node(meta,'b','','当前');
+                node(meta,'small','',used(r)?`${r.history.length} 条记录`:'未开始');
+                node(select,'span','gpText',r.text.replace(/<[^>]+>/g,' ').trim() || '查看开场内容');
+                const bar=node(card,'div','gpBar','');
+                button(bar,'gpEdit','编辑',()=>edit(i));
+                button(bar,'gpDelete','删除',async()=>{
+                    if(!await ask(`删除第 ${i+1} 条开场白？已有的对话将移入「已归档」，可随时恢复。${active===r?'删除后会回到原有聊天。':''}`)||!valid())return;
+                    const b=greetingBook(s), [item]=b.rows.splice(i,1);
+                    if(!item)return list();
+                    if(used(item))b.archives.unshift(item);
+                    writeBook(s,b,item===b.active?b.base:b.active);list();
+                });
+                if (active===r && used(r)) {
+                    const reset=button(bar,'gpReset','重新开始',async()=>{
+                        if(!await ask('按最新开场白重新开始？当前这段对话会移入「已归档」，其他对话不变。')||!valid())return;
+                        const b=greetingBook(s);b.archives.unshift({...b.active});
+                        writeBook(s,b,b.active,true);close();
+                    });
+                    reset.id='_gp_reset';
+                }
+            });
+            if(archives.length){
+                const details=node(body,'details','gpArchives','');
+                node(details,'summary','',`已归档 · ${archives.length}`);
+                archives.forEach((r,i)=>{
+                    const strip=node(details,'div','gpSaved','');
+                    node(strip,'span','gpText',`${r.history.length} 条 · ${r.text.replace(/<[^>]+>/g,' ').trim()}`);
+                    button(strip,'gpRestore','恢复',()=>{
+                        const b=greetingBook(s);b.rows.push(...b.archives.splice(i,1));writeBook(s,b);list(b.rows.length-1);
+                    });
+                });
+            }
+            button(footer,'gpMain gpAdd','＋ 添加开场白',()=>edit(-1));
+            if (Number.isInteger(focusIndex)) $('[data-gidx="'+focusIndex+'"]')?.scrollIntoView?.({block:'nearest'});
+        }
+        function edit(index) {
+            const original=greetingBook(s).rows[index];
+            const draft=original?.text || '';
+            page(original?'编辑开场白':'添加开场白',async()=>{
+                if(input.value===draft || await ask('放弃尚未保存的开场白修改？'))list(index);
+            });
+            node(body,'p','gpNote',original && used(original) && !untouched(original)
+                ?'这条开场白已经聊过。保存会保留原对话，点「重新开始」才会用上新文案。'
+                :'可以分段写。保存后点开场白开始聊天，也可以继续添加。');
+            const input=node(body,'textarea','gpInput','');
+            input.placeholder='写下角色的第一句话…';input.setAttribute('aria-label','开场白内容');input.value=draft;
+            const info=node(body,'p','gpNote','');info.setAttribute('aria-live','polite');
+            function save(use){
+                const text=input.value.trim();
+                if (!text) {info.textContent='请先写下开场白';input.focus();return;}
+                const b=greetingBook(s);
+                let row=b.rows[index],refresh=false;
+                if(!row){row={text,history:[]};b.rows.push(row);}
+                else if(row.text!==text){
+                    if(untouched(row)){
+                        row.history=[{...row.history[0],content:text}];
+                        refresh=b.active===row;
+                    }
+                    row.text=text;
+                }
+                writeBook(s,b,use?row:b.active,false,refresh);
+                if(use)close();else list(b.rows.indexOf(row));
+            }
+            const saveBtn=button(footer,original?'gpMain gpSave':'gpSave','保存',()=>save(false));
+            const useBtn=!original && button(footer,'gpMain gpUse','保存并使用',()=>save(true));
+            input.oninput=()=>{
+                saveBtn.disabled=!input.value.trim();if(useBtn)useBtn.disabled=saveBtn.disabled;
+                info.textContent=`${input.value.length} 字`;
+            };
+            input.oninput();input.focus();
+        }
+        list();
     };
 
     // ===== 快速切换马甲（消息列表 & 聊天室内均可调用） =====
