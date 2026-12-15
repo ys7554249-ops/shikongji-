@@ -4467,8 +4467,11 @@ function renderNovelContent() {
                 font-size: 11px; letter-spacing: 0.14em; color: #a2977f;
                 margin-bottom: 6px; font-family: var(--sl-sans, system-ui, -apple-system, sans-serif);
             }
-            /* 气泡壳完全透明，仅作为可点击/可多选的载体保留 */
-            #appView #novelBox .msg-bubble {
+            /* 气泡壳完全透明，仅作为可点击/可多选的载体保留。
+               这里带上 .ts-me/.ts-other 提高特异性，压过第 1031 行的阴影/内边距 !important。 */
+            #appView #novelBox .msg-bubble,
+            #appView #novelBox .msg-bubble.ts-me-bubble,
+            #appView #novelBox .msg-bubble.ts-other-bubble {
                 width: auto !important; height: auto !important;
                 min-width: 0 !important; min-height: 0 !important;
                 max-width: 100% !important; display: block !important;
@@ -4572,7 +4575,7 @@ function renderNovelContent() {
             <img class="msg-ava" src="${ava}" onerror="LetterFaces.fallback(this,currentSessionId)">
             <div class="novel-msg-body">
                 <div class="novel-msg-name">${senderName}</div>
-                <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx}, this)">${contentHtml}</div>
+                <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" style="background:transparent!important;box-shadow:none!important;border:none!important;border-image:none!important;padding:0!important;margin:0!important;border-radius:0!important;width:auto!important;max-width:100%!important;line-height:1.9!important;text-align:left!important;" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx}, this)">${contentHtml}</div>
             </div>
         </div>`;
 
@@ -15327,7 +15330,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                 if (_box) {
                     streamPreview = document.createElement('div');
                     streamPreview.className = 'msg-row other novel-stream-row';
-                    streamPreview.innerHTML = `<img class="msg-ava" src="${LetterFaces.avatar(s)}"><div class="novel-msg-body"><div class="novel-msg-name">${escapeHtml(s.name)}</div><div class="msg-bubble other"><div class="novel-para" data-stream></div></div></div>`;
+                    streamPreview.innerHTML = `<img class="msg-ava" src="${LetterFaces.avatar(s)}"><div class="novel-msg-body"><div class="novel-msg-name">${escapeHtml(s.name)}</div><div class="msg-bubble other" style="background:transparent!important;box-shadow:none!important;border:none!important;border-image:none!important;padding:0!important;margin:0!important;border-radius:0!important;width:auto!important;max-width:100%!important;line-height:1.9!important;text-align:left!important;"><div class="novel-para" data-stream></div></div></div>`;
                     _box.appendChild(streamPreview);
                 }
                 const _textEl = streamPreview?.querySelector('[data-stream]');
