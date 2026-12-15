@@ -675,7 +675,13 @@ button, input, textarea, select, label, a,
         .novel-narrative { text-align: center; color: #795548; margin: 30px 10%; font-size: 16px; font-style: italic; background: rgba(141, 110, 99, 0.05); padding: 12px 20px; border-radius: 8px; border-left: 3px solid #8D6E63; }
         
         /* 悬浮胶囊输入栏 - 修复：增加底部Padding防止被系统HomeBar遮挡 */
-        .novel-input-bar { min-height: 80px; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0 20px 50px 20px; flex-shrink: 0; position: relative; z-index: 10; pointer-events: none; }
+        .novel-input-bar { background: white; display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-shrink: 0; position: relative; z-index: 10; font-family: system-ui, sans-serif; }
+        .novel-input-bar button{border:0;background:transparent;color:#303644;font-size:15px;cursor:pointer;padding:0;min-height:36px;flex:none}
+        .novel-input-bar .novel-advance{border-radius:22px;background:#deedff;color:#365575;padding:0 16px}
+        .novel-input-bar .novel-plus{font-size:26px;width:30px}
+        .novel-input-bar #novelIn{border:1px solid #dde1e8;border-radius:20px;flex:1;min-width:0;height:36px;padding:7px 13px;line-height:20px;resize:none;outline:none}
+        .novel-stats{display:flex;justify-content:space-between;gap:8px;background:#f6f8fbe6;color:#697485;padding:8px 16px;font:12px system-ui,sans-serif}
+        .novel-stats span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
         .novel-capsule { pointer-events: auto; width: 100%; max-width: 500px; height: 56px; background: rgba(255,255,255,0.9); backdrop-filter: blur(15px); border-radius: 28px; box-shadow: 0 5px 20px rgba(0,0,0,0.08); display: flex; align-items: center; padding: 0 6px; border: 1px solid rgba(0,0,0,0.05); transition: transform 0.2s; }
         .novel-capsule:focus-within { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.12); }
         
@@ -1011,7 +1017,7 @@ html body .home-bar{background-color:var(--sl-decor)!important;opacity:.65}
 }
 @media (max-width:355px){#app .chat-pill{width:54px!important} #app .music-card{padding:8px!important} #app .song-info{margin:0 6px!important}}
 /* 聊天与沉浸剧场 */
-#appView :is(.chat-room-container,.novel-container,.msg-page-bg,.ts-page,.ts-body,.wx-content){background-color:var(--sl-paper)!important}
+#appView :is(.chat-room-container,.msg-page-bg,.ts-page,.ts-body,.wx-content){background-color:var(--sl-paper)!important}
 #appView :is(.wx-chat-card,.ts-card,.set-card,.ios-card){background:var(--sl-surface)!important;color:var(--sl-ink)!important;border:1px solid var(--sl-edge)!important;box-shadow:var(--sl-shadow)!important;border-radius:18px!important}
 #appView :is(.chat-card-name,.set-title,.ts-title,.ts-label,.ts-card-title,.set-label){color:var(--sl-ink)!important;font-weight:550!important}
 #appView :is(.chat-card-time,.chat-card-msg){color:var(--sl-muted)!important}
@@ -1028,22 +1034,18 @@ html body .home-bar{background-color:var(--sl-decor)!important;opacity:.65}
 #appView .msg-ava{border-radius:50%!important;box-shadow:0 0 0 2px var(--sl-surface),var(--sl-shadow)!important}
 #appView #chatBox{gap:21px!important;padding:24px 18px!important}
 #chatBox .msg-row{margin-bottom:0!important}
-#appView :is(#chatBox,#novelBox) .msg-bubble:is(.ts-me-bubble,.ts-other-bubble){box-shadow:var(--sl-shadow)!important;font-weight:400!important;line-height:1.62!important;letter-spacing:.025em;padding:10px 15px!important;overflow-wrap:anywhere}
-#appView .msg-bubble.ts-me-bubble{border-radius:19px 5px 19px 19px!important}
-#appView .msg-bubble.ts-other-bubble{border-radius:5px 19px 19px 19px!important}
-#appView #novelBox .msg-bubble>div:not(.interactive-card){font-family:var(--sl-serif)!important;font-size:16px!important;line-height:1.9!important;letter-spacing:.04em}
-#appView #novelBox .msg-bubble>div:last-child{margin-bottom:0!important}
+#appView #chatBox .msg-bubble:is(.ts-me-bubble,.ts-other-bubble){box-shadow:var(--sl-shadow)!important;font-weight:400!important;line-height:1.62!important;letter-spacing:.025em;padding:10px 15px!important;overflow-wrap:anywhere}
+#appView #chatBox .msg-bubble.ts-me-bubble{border-radius:19px 5px 19px 19px!important}
+#appView #chatBox .msg-bubble.ts-other-bubble{border-radius:5px 19px 19px 19px!important}
 #appView .novel-capsule{border:1px solid var(--sl-edge)!important;box-shadow:var(--sl-shadow)!important}
 #appView>.wx-header:has(+.novel-container)>div{background:var(--sl-nav)!important;color:var(--sl-ink)!important;border-color:var(--sl-edge)!important}
 #appView>.wx-header:has(+.novel-container)>div>div:last-child>div{background:var(--sl-card)!important}
-#appView .novel-container:not([style*='url']) #novelBox .msg-row:not(.sys-row)>div>div:first-child{color:var(--sl-muted)!important}
 #appView .chat-room-container .wx-header span,#appView>.wx-header:has(+.novel-container)>div>div:first-child span{font-size:17px!important;font-weight:550!important;letter-spacing:.1em!important}
 #appView .chat-room-container .wx-header{min-height:76px!important}
 #appView .novel-capsule svg{color:var(--sl-accent)!important}
 #appView .novel-capsule button:last-child{background:var(--sl-accent)!important}
 #appView .novel-capsule button:last-child svg{color:var(--sl-on)!important}
 #appView>.wx-header:has(+.novel-container) .wx-btn{color:var(--sl-accent)!important;background:none!important;padding:0 10px!important}
-#appView .novel-container .novel-input-bar{background:linear-gradient(transparent,var(--sl-paper))!important}
 #appView .chat-room-container .wx-header{background:var(--sl-nav)!important}
 #appView :is(.ts-row,.ts-card .ts-val){border-color:var(--sl-edge)!important;color:var(--sl-muted)!important}
 #appView .ts-card>div[style*='color:#999'],#appView .ts-card>div[style*='color:#888']{color:var(--sl-muted)!important}
@@ -1335,13 +1337,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #chatBox .sk-wrap .sk-voice:after{display:none}
 /* 剧场顶栏 */
 #appView>.wx-header.sk-scene-head{position:absolute;inset:0 0 auto;z-index:100;padding:0!important;display:block;background:transparent!important;border:none!important}
-#appView>.sk-scene-head>.sk-scene-inner{padding:max(16px,env(safe-area-inset-top)) 16px 13px;background:var(--sl-nav,#fffaf3);border-bottom:1px solid var(--sl-edge,#ede5de);color:var(--sl-ink,#593f37);width:100%;display:flex;flex-direction:column;align-items:center;gap:4px}
-.sk-scene-title{display:grid;align-items:center;grid-template-columns:42px minmax(0,1fr) 42px;width:100%;text-align:center;font-size:16px;font-weight:600;letter-spacing:.12em}
+#appView>.wx-header.sk-scene-head>.sk-scene-inner{padding:max(12px,env(safe-area-inset-top)) 10px 12px;background:white!important;border-bottom:1px solid #e5e8ed;color:#303644!important;display:flex;align-items:center;gap:8px}
+.sk-scene-inner>img{width:42px;height:42px;border-radius:50%;object-fit:cover}
+.sk-scene-inner>button{width:32px;height:42px}
+.sk-scene-inner>.sk-scene-info{flex:1;flex-direction:column;align-items:flex-start;gap:3px;padding:0;color:#77818e}
+.sk-scene-info strong{font-size:17px;color:#303644;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-scene-info small{display:flex;gap:6px;align-items:center;max-width:100%;font-size:12px;font-weight:400}
 .sk-scene-head button{cursor:pointer;background:transparent;border:0;display:flex;align-items:center;justify-content:center;color:var(--sl-accent,#825749)}
 .sk-scene-head button svg{stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke-width:1.7;width:20px;height:20px;flex-shrink:0}
-.sk-scene-title button{height:42px;width:42px;border-radius:50%;padding:0}
-.sk-scene-title .sk-adjust{background:var(--sl-card,#f7eee6);border:1px solid var(--sl-edge,#eee3dc)}
-.sk-scene-title .sk-adjust:active{transform:scale(.94)}
 .sk-scene-info{gap:9px;max-width:100%;padding:4px 11px 5px;font-size:12px;letter-spacing:.03em;min-width:0}
 .sk-scene-info .sk-place{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:51vw}
 .sk-scene-info .sk-writing{flex-shrink:0}
@@ -4332,10 +4335,9 @@ else if (weChatTab === 'discover') {
         ChatLog.leaveSelection();
             currentMode = window.currentMode = 'novel';
             
-            // 💡 修复1：彻底撕掉原来 85% 的屎黄色遮罩，让高清壁纸 100% 显露！
             const bgStyle = s.novelBg 
                 ? `background: url(${s.novelBg}) center center / cover no-repeat fixed;` 
-                : `background: #F8F5EE;`;
+                : `background: #eef1f5;`;
             
             const boundCount = (s.scene?.boundStyleIds || []).length;
             const styleText = boundCount > 0 ? `挂载 ${boundCount} 个文风` : '默认文风';
@@ -4344,50 +4346,33 @@ else if (weChatTab === 'discover') {
                 <style>@keyframes novelFadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}</style>
                 <div class="wx-header sk-scene-head">
                     <div class="sk-scene-inner">
-                        <div class="sk-scene-title">
                             <button type="button" aria-label="返回聊天" onclick="renderChatRoom()"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button>
-                            <span>沉浸剧场</span>
-                            <button type="button" class="sk-adjust" onclick="openSceneManager()" aria-label="场景设置" title="场景设置"><svg viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button>
-                        </div>
+                        <img src="${LetterFaces.avatar(s)}" alt="" onerror="LetterFaces.fallback(this,currentSessionId)">
                         <button type="button" class="sk-scene-info" onclick="openSceneManager()">
-                            <svg viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                            <span class="sk-place">${escapeHtml(s.scene?.place || '未设置地点')}</span><i></i><span class="sk-writing">${styleText}</span>
+                            <strong>${escapeHtml(s.name)}</strong>
+                            <small><span class="sk-place">${escapeHtml(s.scene?.place || '未设置地点')}</span><i></i><span class="sk-writing">${styleText}</span></small>
                         </button>
+                        <button type="button" aria-label="重新回复" onclick="reReply()"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6L3 9m0-6v6h6"/></svg></button>
+                        <button type="button" class="sk-adjust" onclick="openSceneManager()" aria-label="场景设置"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
                     </div>
                 </div>
                 
                 <div class="novel-container" style="${bgStyle} position:relative; height:100%; display:flex; flex-direction:column; overflow:hidden;">
-                    <div class="novel-scroll" id="novelBox" style="padding: calc(110px + env(safe-area-inset-top)) 20px 20px 20px; flex:1; overflow-y:auto; scroll-behavior: smooth;"></div>
+                    <div class="novel-scroll" id="novelBox" style="padding: calc(110px + env(safe-area-inset-top)) 18px 20px; flex:1; overflow-y:auto; scroll-behavior: smooth;"></div>
 
-                    <!-- 💡 修复2：移除底部碍眼的渐变遮挡，改为纯透明底色 + 悬浮毛玻璃输入舱 -->
-                    <div class="novel-input-bar" style="flex-shrink:0; width:100%; z-index:200; padding:10px 15px calc(15px + env(safe-area-inset-bottom)) 15px; background: transparent; display:flex; justify-content:center; pointer-events:none;">
-                        <div class="novel-capsule" style="pointer-events:auto; background:rgba(255,255,255,0.85); backdrop-filter:blur(25px); box-shadow:0 10px 30px rgba(0,0,0,0.15); border:1px solid rgba(255,255,255,0.5); width:100%; max-width:600px; min-height:52px; height:auto; display:flex; align-items:center; border-radius:26px; padding:0 8px;">
-                            
-                            <!-- 极简 AI 灵感按钮 -->
-                            <button class="novel-btn" onclick="triggerCharReply()" style="background:transparent; color:#111; width:38px; height:38px; opacity:0.8;">
-                                <svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-                            </button>
-                            
-                            <!-- 极简重回按钮 -->
-                            <button class="novel-btn" onclick="reReply()" style="background:transparent; color:#111; width:38px; height:38px; opacity:0.8;">
-                                <svg viewBox="0 0 24 24" style="width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                            </button>
-                            
-                            <!-- 输入框 -->
-                            <textarea class="novel-input" id="novelIn" placeholder="描写你的动作或语言..." rows="1" style="flex:1; width:0 !important; min-width:0 !important; max-width:100% !important; min-height:36px; max-height:80px; height:36px; border:none; background:transparent; padding:8px 12px; font-size:15px; color:#111; outline:none; resize:none; overflow-y:auto; line-height:1.4;" oninput="this.style.height='36px'; this.style.height=Math.min(this.scrollHeight,80)+'px';" onkeydown="if(event.key==='Enter'){event.preventDefault();sendNovelMsg();}"></textarea>
-                            
-                            <!-- 极简发送按钮 -->
-                            <button class="novel-btn" onclick="sendNovelMsg()" style="background:#111; color:#fff; width:36px; height:36px; border-radius:50%; margin-right:2px; box-shadow:0 4px 10px rgba(0,0,0,0.1);">
-                                <svg viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round; transform:translateY(-1px);"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-                            </button>
-                        </div>
+                    <div class="novel-stats"><span id="novelPending"></span><span id="novelCount"></span><span>马甲：${escapeHtml(window.getPersonaOf(s)?.name || window.mySettings?.name || '我')}</span></div>
+                    <div class="novel-input-bar">
+                        <button class="novel-plus" onclick="openSceneManager()" aria-label="添加场景与文风">+</button>
+                        <textarea class="novel-input" id="novelIn" placeholder="说点什么..." rows="1" oninput="this.style.height='36px'; this.style.height=Math.min(this.scrollHeight,80)+'px';" onkeydown="if(event.key==='Enter' && !event.isComposing && !event.shiftKey){event.preventDefault();sendNovelMsg();}"></textarea>
+                        <button onclick="sendNovelMsg()">发送</button>
+                        <button class="novel-advance" onclick="triggerCharReply()">推进</button>
                     </div>
                 </div>`;
             renderNovelContent();
         }
 
 
-// ================= 📖 线下剧场专属排版引擎 (最高级防板砖版) =================
+// 线下正文与历史分页
 window.loadMoreNovelHistory = function() {
     const box = document.getElementById('novelBox');
     if (!box) return;
@@ -4410,7 +4395,7 @@ window.enterNovelMode = function() {
 };
 
 // 线下叙事排版：把一条回复拆成旁白 / 动作 / 台词的沉浸式段落
-window.novelParagraphHtml = function(rawText, isMe) {
+window.novelParagraphHtml = function(rawText) {
     const esc = s => String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -4421,102 +4406,33 @@ window.novelParagraphHtml = function(rawText, isMe) {
         .trim();
     if (!text) return '';
 
-    // 引用类台词：中文/英文引号包裹的一整段，用彩色强调
     const paragraphs = text.split(/\n+/).map(p => p.trim()).filter(Boolean);
     return paragraphs.map(p => {
-        // 形如 [旁白: ...] 或（旁白）的独立叙述
         const narrMatch = p.match(/^\[旁白[:：]\s*([\s\S]*?)(?:\]|$)/);
-        if (narrMatch) {
-            return `<div class="novel-para narr">${esc(narrMatch[1].trim())}</div>`;
+        const text = narrMatch ? narrMatch[1].trim() : p;
+        // Match before escaping so straight quotes and literal HTML remain intact.
+        const quotes = /“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"|'[^'\n]*'/g;
+        let highlighted = '', end = 0;
+        for (const match of text.matchAll(quotes)) {
+            highlighted += esc(text.slice(end, match.index)) + `<span class="novel-dialogue">${esc(match[0])}</span>`;
+            end = match.index + match[0].length;
         }
-        // 纯台词行（整段被引号包住）
-        const quoteMatch = p.match(/^["“『「]([\s\S]*)["”』」]$/);
-        if (quoteMatch) {
-            return `<div class="novel-para"><span class="novel-dialogue">${esc(quoteMatch[1].trim())}</span></div>`;
-        }
-        // 普通段落里内嵌的引号台词也做高亮
-        const highlighted = esc(p).replace(/([“「『])([^”」』]{1,200})([”」』])/g,
-            (m, a, body, b) => `<span class="novel-dialogue">${a}${body}${b}</span>`);
-        return `<div class="novel-para">${highlighted.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>`;
+        highlighted += esc(text.slice(end));
+        return `<div class="novel-para${narrMatch ? ' narr' : ''}">${highlighted.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>`;
     }).join('');
 };
 
 function renderNovelContent() {
-    // 🔥 镇压美化中心的“宽高霸王条款”，只保留它的粉色背景，强制收缩！
-    if (!document.getElementById('anti-brick-css')) {
-        document.head.insertAdjacentHTML('beforeend', `<style id="anti-brick-css">
-            /* 沉浸式剧场：去掉气泡，改成小说式段落阅读排版 */
-            #appView #novelBox .msg-row {
-                display: flex !important;
-                align-items: flex-start !important;
-                gap: 10px !important;
-                margin-bottom: 24px !important;
-                flex-direction: row !important;
-            }
-            #appView #novelBox .msg-row.me { flex-direction: row-reverse !important; }
-            #appView #novelBox .msg-ava {
-                width: 34px !important; height: 34px !important; border-radius: 50% !important;
-                object-fit: cover !important; flex-shrink: 0 !important; opacity: 0.92;
-            }
-            #appView #novelBox .novel-msg-body {
-                display: flex; flex-direction: column; min-width: 0;
-                max-width: calc(100% - 48px);
-            }
-            #appView #novelBox .msg-row.me .novel-msg-body { align-items: flex-end; }
-            #appView #novelBox .novel-msg-name {
-                font-size: 11px; letter-spacing: 0.14em; color: #a2977f;
-                margin-bottom: 6px; font-family: var(--sl-sans, system-ui, -apple-system, sans-serif);
-            }
-            /* 气泡壳完全透明，仅作为可点击/可多选的载体保留。
-               这里带上 .ts-me/.ts-other 提高特异性，压过第 1031 行的阴影/内边距 !important。 */
-            #appView #novelBox .msg-bubble,
-            #appView #novelBox .msg-bubble.ts-me-bubble,
-            #appView #novelBox .msg-bubble.ts-other-bubble {
-                width: auto !important; height: auto !important;
-                min-width: 0 !important; min-height: 0 !important;
-                max-width: 100% !important; display: block !important;
-                padding: 0 !important; margin: 0 !important;
-                background: transparent !important; border: none !important;
-                box-shadow: none !important; border-radius: 0 !important;
-                line-height: 1.9 !important; text-align: left !important;
-                box-sizing: border-box !important; flex: none !important;
-            }
-            /* 正文：衬线体 + 首行缩进 + 大行距，接近互动小说阅读感 */
-            #appView #novelBox .novel-para {
-                font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif !important;
-                font-size: 16px !important; line-height: 1.98 !important; letter-spacing: 0.015em !important;
-                color: #3a3733; text-indent: 2em; text-align: justify;
-                margin: 0 0 0.6em !important; word-break: break-word;
-            }
-            #appView #novelBox .novel-para:last-child { margin-bottom: 0 !important; }
-            #appView #novelBox .novel-para.narr {
-                text-indent: 0; text-align: center; font-style: italic;
-                color: #948a80; font-size: 14px !important; margin: 0.2em 1em 0.9em !important;
-            }
-            #appView #novelBox .msg-row.me .novel-para {
-                text-indent: 0; text-align: right; color: #6b6258; font-size: 15px !important;
-            }
-            /* 台词用彩色强调，旁白保持灰褐 */
-            #appView #novelBox .novel-dialogue { color: #b0576c; font-style: normal; }
-            #appView #novelBox .msg-row.me .novel-dialogue { color: #8a6a99; }
-            /* 线下 CG 用整幅大图呈现，避免被气泡缩成缩略图 */
-            #appView #novelBox .msg-bubble:has(.novel-cg-img) {
-                width: 100% !important; max-width: min(100%, 720px) !important;
-                padding: 0 !important; background: transparent !important;
-                border: none !important; box-shadow: none !important; border-radius: 0 !important;
-            }
-            #appView #novelBox .novel-cg-img {
-                width: 100% !important;
-                max-width: 100% !important;
-                height: auto !important;
-                max-height: 78vh !important;
-                object-fit: contain !important;
-                border-radius: 14px !important;
-                display: block !important;
-                margin: 6px 0 10px !important;
-                box-shadow: 0 12px 34px rgba(0,0,0,0.2) !important;
-                cursor: zoom-in;
-            }
+    if (!document.getElementById('novel-prose-css')) {
+        document.head.insertAdjacentHTML('beforeend', `<style id="novel-prose-css">
+            #novelBox .novel-entry { display: block; margin: 0 0 16px; min-width: 0; }
+            #novelBox .novel-prose { width: 100%; color: #374151; font-size: 17px; line-height: 1.8; text-align: left; text-indent: 0; font-style: normal; overflow-wrap: anywhere; }
+            /* Keep reading typography independent of the global theme font. */
+            #novelBox .novel-prose, #novelBox .novel-prose * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
+            #novelBox .novel-para { margin: 0 0 16px; }
+            #novelBox .novel-para:last-child { margin-bottom: 0; }
+            #novelBox .novel-dialogue { color: #c83e71; font-weight: 700; }
+            #novelBox .novel-cg-img { display: block; width: 100%; max-width: 720px; height: auto; max-height: 78vh; object-fit: contain; border-radius: 14px; cursor: zoom-in; }
         </style>`);
     }
 
@@ -4526,16 +4442,6 @@ function renderNovelContent() {
     const box = document.getElementById('novelBox'); 
     if (!box) return;
 
-    let userName = window.mySettings?.name || '我';
-    let myAvatar = LetterFaces.get(window.mySettings?.avatar,'player');
-    {
-        const _p = window.getPersonaOf(s);
-        if (_p) {
-            userName = _p.name || userName;
-            myAvatar = _p.avatar || myAvatar;
-        }
-    }
-    
     // ⬇️ 核心分页与过滤逻辑 ⬇️
     if (!window.novelRenderLimitCount) window.novelRenderLimitCount = 20;
     
@@ -4547,36 +4453,36 @@ function renderNovelContent() {
     
     const startIdx = Math.max(0, novelMsgs.length - window.novelRenderLimitCount);
     const msgsToRender = novelMsgs.slice(startIdx);
+    let count = 0, pending = 0;
+    for (const {msg} of novelMsgs) {
+        if (msg.sys || msg.type === 'mind' || msg.type === 'img') continue;
+        count++;
+        pending = msg.side === 'me' ? pending + 1 : 0;
+    }
+    document.getElementById('novelPending').textContent = `待回复：${pending}`;
+    document.getElementById('novelCount').textContent = `对话条数 · ${count}`;
 
     let historyHtml = msgsToRender.map(item => { 
         let msg = item.msg;
         let idx = item.originalIdx;
         
         if (msg.type === 'mind' || msg.sys) {
-            return `<div class="msg-row sys-row" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin:18px 0; display:flex; justify-content:center;"><span style="font-size:12px; color:#9a9086; background:rgba(141,110,99,0.06); padding:4px 14px; border-radius:12px; max-width:100%; word-break:break-word;">${msg.content || msg.sys}</span></div>`;
+            return `<div class="msg-row sys-row" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin:16px 0;color:#697485;font-size:13px;overflow-wrap:anywhere">${escapeHtml(msg.content || msg.sys)}</div>`;
         }
 
         const isMe = msg.side === 'me'; 
-        let ava = isMe ? myAvatar : LetterFaces.avatar(s);
-        let senderName = isMe ? userName : s.name;
         
         let contentHtml = '';
         
         if (msg.type === 'img') {
-            // 🖼️ 线下专属大画幅 CG 渲染
-            contentHtml = `<img class="novel-cg-img" src="${msg.content}" loading="lazy" decoding="async" onclick="if(window.openGlobalGallery)window.openGlobalGallery(this.src)">`;
+            contentHtml = `<img class="novel-cg-img" src="${msg.content}" loading="lazy" decoding="async" onclick="event.stopPropagation();if(window.openGlobalGallery)window.openGlobalGallery(this.src)">`;
         } else {
-            contentHtml = window.novelParagraphHtml(msg.content || msg.text || '', isMe);
+            contentHtml = window.novelParagraphHtml(msg.content || msg.text || '');
         }
 
-        // 外层 msg-row / data-index / msg-bubble 全部保留：批量删除与点击菜单依赖它们。
         return `
-        <div class="msg-row ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}">
-            <img class="msg-ava" src="${ava}" onerror="LetterFaces.fallback(this,currentSessionId)">
-            <div class="novel-msg-body">
-                <div class="novel-msg-name">${senderName}</div>
-                <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" style="background:transparent!important;box-shadow:none!important;border:none!important;border-image:none!important;padding:0!important;margin:0!important;border-radius:0!important;width:auto!important;max-width:100%!important;line-height:1.9!important;text-align:left!important;" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx}, this)">${contentHtml}</div>
-            </div>
+        <div class="msg-row novel-entry ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}">
+            <div class="novel-prose" onclick="openMsgOptions(${idx}, this)">${contentHtml}</div>
         </div>`;
 
     }).join(''); 
@@ -4588,8 +4494,30 @@ function renderNovelContent() {
 
     box.innerHTML = historyHtml;
 
-    // 顶部标题栏是 absolute 悬浮的，写死的 110px 让位空间在部分机型上不够，
-    // 会压住第一条消息的头像。这里按标题栏真实高度动态补足。
+    // Delegate long press to the stable container; paging replaces only its rows.
+    if (!box.dataset.proseMenuBound) {
+        box.dataset.proseMenuBound = '1';
+        let timer;
+        const cancel = () => clearTimeout(timer);
+        box.addEventListener('pointerdown', e => {
+            cancel();
+            const prose = e.target.closest('[data-index] > .novel-prose');
+            if (!prose || e.button !== 0 || document.body.classList.contains('is-select-mode')) return;
+            timer = setTimeout(() => {
+                if (prose.isConnected) openMsgOptions(Number(prose.closest('.msg-row').dataset.index), prose);
+            }, 550);
+        });
+        ['pointerup', 'pointercancel', 'pointermove', 'pointerleave', 'scroll'].forEach(type => box.addEventListener(type, cancel));
+        box.addEventListener('contextmenu', e => {
+            const prose = e.target.closest('[data-index] > .novel-prose');
+            if (!prose || document.body.classList.contains('is-select-mode')) return;
+            e.preventDefault();
+            cancel();
+            openMsgOptions(Number(prose.closest('.msg-row').dataset.index), prose);
+        });
+    }
+
+    // Reserve the measured floating header height above the first paragraph.
     const _vnHeader = document.querySelector('#appView .wx-header');
     if (_vnHeader && _vnHeader.offsetHeight > 0) {
         box.style.paddingTop = (_vnHeader.offsetHeight + 16) + 'px';
@@ -6436,13 +6364,13 @@ window.deleteStyleBook = function(index) {
             background: #F5C695 !important;
         }
 
-        .msg-row {
+        #chatBox .msg-row {
             align-items: flex-start !important; 
             margin-bottom: 12px !important; /* 🔥 从 20px 缩小到 12px，解决太“空”的问题 */
             gap: 10px !important;           /* 微调头像与气泡的距离，更聚拢 */
             padding: 0 5px !important;      
         }
-        .msg-row > div {
+        #chatBox .msg-row > div {
             max-width: 75% !important;      /* 🔥 气泡最宽只占 75%，另一侧留出足够呼吸空间 */
             flex: none !important;          
         }
@@ -9802,6 +9730,15 @@ window.renderMomentImgPreviews = function() {
     window.saveImgPresets = function() { try { localStorage.setItem('panda_img_presets', JSON.stringify(window.imgPresets || [])); } catch(e) { alert('预设图片数据太大，保存失败，请清除参考图后再试'); } };
     window.saveTtsPresets = function() { try { localStorage.setItem('panda_tts_presets', JSON.stringify(window.ttsPresets || [])); } catch(e) { alert('预设保存失败'); } };
 
+    const presetMatchesSettings = function(preset, settings) {
+        const expected = { ...preset };
+        delete expected.name;
+        if ('voice' in expected && expected.temp == null) expected.temp = 1.0;
+        const normalize = value => typeof value === 'string' ? value.trim() : value;
+        const keys = Object.keys(expected);
+        return keys.length === Object.keys(settings).length && keys.every(key => normalize(expected[key]) === normalize(settings[key]));
+    };
+
     window.saveImgPreset = async function() {
         if (typeof window.saveAllEngines === 'function') window.saveAllEngines();
         if (!window.imgSettings.url || !window.imgSettings.key) return alert('请先填好生图 API 地址和密钥！');
@@ -9855,6 +9792,7 @@ window.renderMomentImgPreviews = function() {
         if (!p) return;
         window.ttsSettings = JSON.parse(JSON.stringify(p));
         delete window.ttsSettings.name;
+        if (window.ttsSettings.temp == null) window.ttsSettings.temp = 1.0;
         try { localStorage.setItem('panda_tts_settings', JSON.stringify(window.ttsSettings)); } catch(e) {}
         if (typeof window.renderSettings === 'function') window.renderSettings();
         alert(`已载入语音预设：${p.name}`);
@@ -9891,14 +9829,15 @@ window.renderMomentImgPreviews = function() {
     };
 
     window.imgSettings = {
-        toggle: getChecked('imgToggle', false),
-        url: getValue('imgUrl', ''),
-        key: getValue('imgKey', ''),
-        model: getValue('imgModelInput', ''),
-        size: getValue('imgSizeSel', '832x1216'),
-        posPrompt: getValue('imgPosPrompt', defaultPos),
-        negPrompt: getValue('imgNegPrompt', defaultNeg),
-        imgRef: getValue('imgRefData', '')
+        ...window.imgSettings,
+        toggle: getChecked('imgToggle', window.imgSettings?.toggle ?? false),
+        url: getValue('imgUrl', window.imgSettings?.url ?? ''),
+        key: getValue('imgKey', window.imgSettings?.key ?? ''),
+        model: getValue('imgModelInput', window.imgSettings?.model ?? ''),
+        size: getValue('imgSizeSel', window.imgSettings?.size ?? '832x1216'),
+        posPrompt: getValue('imgPosPrompt', window.imgSettings?.posPrompt ?? defaultPos),
+        negPrompt: getValue('imgNegPrompt', window.imgSettings?.negPrompt ?? defaultNeg),
+        imgRef: getValue('imgRefData', window.imgSettings?.imgRef ?? '')
     };
 
     localStorage.setItem(
@@ -9909,12 +9848,13 @@ window.renderMomentImgPreviews = function() {
     const ttsTemp = document.getElementById('ttsTempInput');
 
     window.ttsSettings = {
-        toggle: getChecked('ttsToggle', false),
-        url: getValue('ttsUrl', ''),
-        key: getValue('ttsKey', ''),
-        model: getValue('ttsModelInput', ''),
-        voice: getValue('ttsVoiceInput', ''),
-        temp: ttsTemp ? parseFloat(ttsTemp.value) || 1.0 : 1.0
+        ...window.ttsSettings,
+        toggle: getChecked('ttsToggle', window.ttsSettings?.toggle ?? false),
+        url: getValue('ttsUrl', window.ttsSettings?.url ?? ''),
+        key: getValue('ttsKey', window.ttsSettings?.key ?? ''),
+        model: getValue('ttsModelInput', window.ttsSettings?.model ?? ''),
+        voice: getValue('ttsVoiceInput', window.ttsSettings?.voice ?? ''),
+        temp: ttsTemp ? parseFloat(ttsTemp.value) || 1.0 : window.ttsSettings?.temp ?? 1.0
     };
 
     localStorage.setItem(
@@ -9971,7 +9911,7 @@ window.renderSettings = function() {
                     <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;align-items:center;">
                         <select id="imgPresetSel" class="set-input" style="flex:1;min-width:0;" onchange="window.loadImgPreset(this.value)">
                             <option value="">(未选择预设)</option>
-                            ${window.imgPresets.map((p,i)=>`<option value="${i}">${p.name||('预设'+(i+1))}</option>`).join('')}
+                            ${window.imgPresets.map((p,i)=>`<option value="${i}" ${presetMatchesSettings(p, window.imgSettings) ? 'selected' : ''}>${p.name||('预设'+(i+1))}</option>`).join('')}
                         </select>
                         <button class="set-btn" style="width:auto;padding:0 10px;background:#E8F5E9;color:#2E7D32;font-size:12px;margin:0;" onclick="window.saveImgPreset()">存为预设</button>
                         <button class="set-btn" style="width:auto;padding:0 10px;background:#FFEBEE;color:#D32F2F;font-size:12px;margin:0;" onclick="window.delImgPreset()">删除</button>
@@ -9994,6 +9934,7 @@ window.renderSettings = function() {
                 </div>
                 <div class="set-row"><label class="set-label">画幅比例</label>
                     <select id="imgSizeSel" class="set-input">
+                        ${window.imgSettings.size && !['832x1216', '1024x1024'].includes(window.imgSettings.size) ? `<option value="${escapeHtml(window.imgSettings.size)}" selected>${escapeHtml(window.imgSettings.size)} (自定义)</option>` : ''}
                         <option value="832x1216" ${window.imgSettings.size==='832x1216'?'selected':''}>832x1216 (竖屏)</option>
                         <option value="1024x1024" ${window.imgSettings.size==='1024x1024'?'selected':''}>1024x1024 (正方形)</option>
                     </select>
@@ -10008,8 +9949,8 @@ window.renderSettings = function() {
                     </div>
                 </div>
                 <hr style="border:none; border-top:1px dashed #ccc; margin:15px 0;">
-                <div class="set-row"><label class="set-label" style="color:#1565C0;">全局正面提示词</label><textarea class="set-input" id="imgPosPrompt" style="min-height:60px; font-size:12px;">${window.imgSettings.posPrompt || defaultPos}</textarea></div>
-                <div class="set-row"><label class="set-label" style="color:#D32F2F;">全局负面提示词</label><textarea class="set-input" id="imgNegPrompt" style="min-height:40px; font-size:12px;">${window.imgSettings.negPrompt || defaultNeg}</textarea></div>
+                <div class="set-row"><label class="set-label" style="color:#1565C0;">全局正面提示词</label><textarea class="set-input" id="imgPosPrompt" style="min-height:60px; font-size:12px;">${window.imgSettings.posPrompt ?? defaultPos}</textarea></div>
+                <div class="set-row"><label class="set-label" style="color:#D32F2F;">全局负面提示词</label><textarea class="set-input" id="imgNegPrompt" style="min-height:40px; font-size:12px;">${window.imgSettings.negPrompt ?? defaultNeg}</textarea></div>
                 <button id="btnTestImg" class="set-btn" style="width:100%; margin-top:10px; background:#E3F2FD; color:#1565C0;" onclick="window.testImgGen()">测试画风</button>
                 <div id="testImgResult" style="margin-top:10px; text-align:center; display:none;"><div id="testImgStatus" style="font-size:12px; margin-bottom:5px;"></div><img id="testImgPreview" src="" style="max-width:100%; max-height:200px; border-radius:8px; display:none;" onclick="window.downloadImage(this.src)"></div>
             </div>
@@ -10025,7 +9966,7 @@ window.renderSettings = function() {
                     <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;align-items:center;">
                         <select id="ttsPresetSel" class="set-input" style="flex:1;min-width:0;" onchange="window.loadTtsPreset(this.value)">
                             <option value="">(未选择预设)</option>
-                            ${window.ttsPresets.map((p,i)=>`<option value="${i}">${p.name||('预设'+(i+1))}</option>`).join('')}
+                            ${window.ttsPresets.map((p,i)=>`<option value="${i}" ${presetMatchesSettings(p, window.ttsSettings) ? 'selected' : ''}>${p.name||('预设'+(i+1))}</option>`).join('')}
                         </select>
                         <button class="set-btn" style="width:auto;padding:0 10px;background:#EDE7F6;color:#512DA8;font-size:12px;margin:0;" onclick="window.saveTtsPreset()">存为预设</button>
                         <button class="set-btn" style="width:auto;padding:0 10px;background:#FFEBEE;color:#D32F2F;font-size:12px;margin:0;" onclick="window.delTtsPreset()">删除</button>
@@ -15294,7 +15235,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             }
         }
 
-        const header = reqMode !== 'call' && scope.visible() && document.querySelector('#appView .wx-header span');
+        const header = reqMode !== 'call' && scope.visible() && document.querySelector(reqMode === 'novel' ? '#appView .sk-scene-info strong' : '#appView .wx-header span');
         if (header) {
             header.pendingReply = scope;
             header.innerText = hasImage ? '正在看图...' : '对方正在输入...';
@@ -15307,10 +15248,6 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             const useStream = apiSet.stream !== false && reqMode === 'novel';
             let replyText = '';
             let streamPreview = null;
-            const stripForPreview = t => String(t || '')
-                .replace(/\[IMAGE:\s*[\s\S]*?(?:\]|$)/ig, '')
-                .replace(/\[状态心声[:：][\s\S]*?(?:\]|$)/ig, '')
-                .trim();
             const removePreview = () => { try { streamPreview?.remove(); } catch(_) {} streamPreview = null; };
 
             const res = await fetch(endpoint, { 
@@ -15329,8 +15266,8 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                 const _box = document.getElementById('novelBox');
                 if (_box) {
                     streamPreview = document.createElement('div');
-                    streamPreview.className = 'msg-row other novel-stream-row';
-                    streamPreview.innerHTML = `<img class="msg-ava" src="${LetterFaces.avatar(s)}"><div class="novel-msg-body"><div class="novel-msg-name">${escapeHtml(s.name)}</div><div class="msg-bubble other" style="background:transparent!important;box-shadow:none!important;border:none!important;border-image:none!important;padding:0!important;margin:0!important;border-radius:0!important;width:auto!important;max-width:100%!important;line-height:1.9!important;text-align:left!important;"><div class="novel-para" data-stream></div></div></div>`;
+                    streamPreview.className = 'msg-row novel-entry novel-stream-row';
+                    streamPreview.innerHTML = '<div class="novel-prose" data-stream></div>';
                     _box.appendChild(streamPreview);
                 }
                 const _textEl = streamPreview?.querySelector('[data-stream]');
@@ -15349,7 +15286,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                         if (piece) {
                             replyText += piece;
                             if (_textEl) {
-                                _textEl.textContent = stripForPreview(replyText);
+                                _textEl.innerHTML = window.novelParagraphHtml(replyText);
                                 if (_box) _box.scrollTop = _box.scrollHeight;
                             }
                         }
@@ -15617,7 +15554,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             document.querySelectorAll('#novelBox .novel-stream-row').forEach(n => n.remove());
             if (header?.isConnected && header.pendingReply === scope && scope.visible()) {
                 delete header.pendingReply;
-                header.innerText = reqMode === 'novel' ? '沉浸剧场' :
+                header.innerText = reqMode === 'novel' ? s.name :
                     (s.type === 'group' ? `${s.name} (${(s.members || []).length + 1})` : s.name);
             }
         }
@@ -18896,8 +18833,8 @@ style="width: 100%; text-align: center; border: none; outline: none; font-size: 
             body .wx-content { background-color: ${t.iconColor} !important; }
             body .me-header { background: ${t.iconColor} !important; }
             ` : ''}
-            body .ts-me-bubble { color: var(--ts-me-text) !important; background: var(--ts-me-bg) !important; border-image: var(--ts-me-border-img) !important; border-width: var(--ts-me-border-width) !important; border-style: solid !important; box-shadow: none !important; }
-            body .ts-other-bubble { color: var(--ts-other-text) !important; background: var(--ts-other-bg) !important; border-image: var(--ts-other-border-img) !important; border-width: var(--ts-other-border-width) !important; border-style: solid !important; box-shadow: none !important; }
+            body #chatBox .ts-me-bubble { color: var(--ts-me-text) !important; background: var(--ts-me-bg) !important; border-image: var(--ts-me-border-img) !important; border-width: var(--ts-me-border-width) !important; border-style: solid !important; box-shadow: none !important; }
+            body #chatBox .ts-other-bubble { color: var(--ts-other-text) !important; background: var(--ts-other-bg) !important; border-image: var(--ts-other-border-img) !important; border-width: var(--ts-other-border-width) !important; border-style: solid !important; box-shadow: none !important; }
             ${iconCSS}
         `;
 
@@ -19365,7 +19302,7 @@ style="width: 100%; text-align: center; border: none; outline: none; font-size: 
 
     window.antiGreenEngine = function() {
         try {
-            const bubbles = document.querySelectorAll('.msg-bubble:not(.ts-processed)');
+            const bubbles = document.querySelectorAll('#chatBox .msg-bubble:not(.ts-processed)');
             if (bubbles.length === 0) return;
             bubbles.forEach(b => {
                 if (b.classList.contains('transfer-bubble') || b.classList.contains('mind-bubble') || b.querySelector('.interactive-card') || b.querySelector('.gift-msg-card') || b.querySelector('.voice-container') || b.querySelector('img')) {
@@ -19702,7 +19639,7 @@ body.dark-mode .ts-deco-ctrl select { background: #2c2c2e; border-color: #3a3a3c
         const t = window.themeSettings || {};
         const meList = Array.isArray(t.bubbleMeDecos) ? t.bubbleMeDecos : [];
         const otherList = Array.isArray(t.bubbleOtherDecos) ? t.bubbleOtherDecos : [];
-        document.querySelectorAll('.ts-me-bubble, .ts-other-bubble').forEach(b => {
+        document.querySelectorAll('#chatBox .ts-me-bubble, #chatBox .ts-other-bubble').forEach(b => {
             b.querySelectorAll(':scope > .ts-bubble-deco').forEach(d => d.remove());
             const isMe = b.classList.contains('ts-me-bubble');
             const decos = isMe ? meList : otherList;
@@ -21669,7 +21606,7 @@ ${npcListStr}
             
             // 排除掉头像、小图标，只拦截用户想看的大图
             const isTarget = 
-                img.closest('.msg-bubble') ||          // 聊天气泡里的图
+                img.closest('.msg-bubble, .novel-prose') ||
                 img.classList.contains('m-pic') ||     // 朋友圈的配图
                 img.classList.contains('fp-image') ||  // 论坛列表图
                 img.classList.contains('f-detail-image'); // 论坛详情图

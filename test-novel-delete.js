@@ -25,6 +25,8 @@ console.log('1) 线下渲染行与真实索引');
 window.enterNovelMode();
 const rows = [...document.querySelectorAll('#novelBox .msg-row')];
 ok('行数=5 (3条剧情文本+1撤回+1心声)', rows.length === 5, rows.length);
+ok('线下正文无头像、姓名和气泡DOM', !document.querySelector('#novelBox :is(.msg-ava,.novel-msg-name,.msg-bubble,.ts-me-bubble,.ts-other-bubble)'));
+ok('三条正文使用 novel-entry / novel-prose', document.querySelectorAll('#novelBox .novel-entry > .novel-prose').length === 3);
 ok('data-index 与 history 下标一致', JSON.stringify(rows.map(r => r.getAttribute('data-index'))) === JSON.stringify(['1', '2', '3', '4', '5']),
   rows.map(r => r.getAttribute('data-index')));
 
@@ -77,6 +79,7 @@ console.log('4) 执行批量删除');
     { side: 'other', type: 'text', content: '微信C', mode: 'chat' }
   ];
   window.renderChatRoom();
+  ok('线上仍保留头像和气泡', document.querySelectorAll('#chatBox .msg-ava').length === 3 && document.querySelectorAll('#chatBox .msg-bubble').length === 3);
   window.toggleBatchDeleteMode();
   const crow = [...document.querySelectorAll('#chatBox .msg-row')];
   ok('微信行也出现 checkbox', crow.length === 3 && document.querySelectorAll('#chatBox .msg-checkbox').length === 3);
@@ -91,7 +94,7 @@ console.log('4) 执行批量删除');
   ];
   window.novelRenderLimitCount = 20;
   window.enterNovelMode();
-  window.openMsgOptions(1);
+  document.querySelector('#novelBox .msg-row[data-index="1"] .novel-prose').click();
   document.getElementById('msgMenu').classList.add('active');
   await window.menuAction('delete');
   await new Promise(r => setTimeout(r, 0));

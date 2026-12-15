@@ -87,7 +87,10 @@ test('角色默认头像跨页面一致，10款可选，取消和完成行为独
   $('.lf-grid button[aria-pressed=false]').click();
   const chosen=$('#charAvatarPrev').src;
   w.saveCharSettings();assert.equal(a.avatar,chosen);
-  w.enterNovelMode(); assert.equal($('#novelBox .msg-ava').src,chosen);
+  assert.equal($('#chatBox .msg-ava').src,chosen);
+  w.enterNovelMode(); assert.equal($('#novelBox .msg-ava'),null);
+  assert.equal($('.sk-scene-inner img').src,chosen);
+  assert.equal($('#novelBox .novel-prose').textContent,'见面');
   assert.equal(b.avatar,'https://test.invalid/portrait.jpg');
 });
 

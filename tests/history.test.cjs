@@ -53,6 +53,94 @@ test('自动摘要保留并发消息和手写记忆，进度与原文可重开�
   assert.doesNotMatch(body,/记录41号/);
 });
 
+test('线下历史正文保留中英文引号并高亮，玩家和角色保持相同纯文本流', async t => {
+  const {w, $, all} = await prepare(t, [
+    msg('他说：“等我。”\nShe said, "Stay here."\n[旁白: 他轻轻点头。', 'novel', 'other'),
+    msg('我回答：\'好的。\'', 'novel', 'me'),
+  ]);
+  w.enterNovelMode();
+  assert.equal(all('#novelBox .novel-entry > .novel-prose').length, 2);
+  assert.equal($('#novelBox .msg-ava, #novelBox .novel-msg-name, #novelBox .msg-bubble, #novelBox .ts-me-bubble, #novelBox .ts-other-bubble'), null);
+  for (const prose of all('#novelBox .novel-prose')) {
+    const style = w.getComputedStyle(prose);
+    assert.equal(style.textAlign, 'left');
+    assert.equal(style.width, '100%');
+    assert.notEqual(style.maxWidth, '75%');
+  }
+  assert.match($('#novelBox .novel-prose').textContent, /“等我。”/);
+  assert.match($('#novelBox .novel-prose').textContent, /"Stay here\."/);
+  assert.match(all('#novelBox .novel-dialogue').map(el => el.textContent).join(' '), /“等我。”/);
+  assert.match(all('#novelBox .novel-dialogue').map(el => el.textContent).join(' '), /"Stay here\."/);
+  assert.match(all('#novelBox .novel-dialogue').map(el => el.textContent).join(' '), /'好的。'/);
+  assert.equal($('#novelBox .novel-para.narr').textContent, '他轻轻点头。');
+  assert.equal($('#novelBox .novel-para.narr').classList.contains('narr'), true);
+});
+
+test('线下流式预览使用无头像姓名气泡的正文DOM并处理引号高亮', async t => {
+  const {w, $, a, api, wait} = await prepare(t, [msg('开场', 'novel', 'me')]);
+  api();
+  let release;
+  w.network = async () => new Response(new ReadableStream({
+    start(controller) {
+      release = () => controller.close();
+      controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({choices: [{delta: {content: '叙述中有"对白"'}}]}) + '\n\n'));
+    },
+  }), {headers: {'content-type': 'text/event-stream'}});
+  w.enterNovelMode();
+  const place = $('.sk-place').textContent;
+  const pending = w.triggerCharReply();
+  let preview;
+  for (let i = 0; i < 50 && !preview; i++) {
+    await wait(10);
+    preview = $('.novel-stream-row');
+  }
+  assert.ok(preview, '流式预览应挂载到剧场');
+  assert.equal($('.sk-place').textContent, place);
+  assert.equal($('.sk-scene-info strong').textContent, '对方正在输入...');
+  assert.equal(preview.querySelector('.novel-prose').textContent, '叙述中有"对白"');
+  assert.equal(preview.querySelectorAll('.novel-dialogue').length, 1);
+  assert.equal(preview.querySelectorAll('.msg-ava,.novel-msg-name,.msg-bubble,.ts-me-bubble,.ts-other-bubble').length, 0);
+  release();
+  await pending;
+  assert.equal($('.sk-place').textContent, place);
+  assert.equal($('.sk-scene-info strong').textContent, a.name);
+  assert.equal($('.novel-stream-row'), null);
+  assert.equal(a.history.at(-1).content, '叙述中有"对白"');
+});
+
+test('正文菜单支持长按和右键，CG点击只打开大图，气泡装饰仅用于线上', async t => {
+  const {w, $, all, a, wait} = await prepare(t, [
+    msg('线上文本', 'chat', 'other'), msg('线下文本', 'novel', 'other'),
+    {...msg('https://test.invalid/cg.png', 'novel', 'other'), type: 'img'},
+  ]);
+  w.themeSettings.bubbleOtherDecos = [{type: 'emoji', char: '*', size: 24}];
+  w.antiGreenEngine();
+  await new Promise(resolve => w.requestAnimationFrame(resolve));
+  w.applyBubbleDecos();
+  assert.ok($('#chatBox .msg-bubble.ts-other-bubble .ts-bubble-deco'));
+  assert.equal(all('#chatBox .msg-ava').length, 1);
+  w.enterNovelMode();
+  w.antiGreenEngine();
+  await new Promise(resolve => w.requestAnimationFrame(resolve));
+  w.applyBubbleDecos();
+  assert.equal($('#novelBox .ts-bubble-deco, #novelBox .ts-other-bubble'), null);
+  const prose = $('#novelBox .novel-prose');
+  prose.dispatchEvent(new w.MouseEvent('pointerdown', {bubbles: true, button: 0}));
+  await wait(600);
+  assert.ok($('#msgMenu.active'));
+  $('#msgMenu').classList.remove('active');
+  prose.dispatchEvent(new w.MouseEvent('contextmenu', {bubbles: true, cancelable: true}));
+  assert.ok($('#msgMenu.active'));
+  $('#msgMenu').classList.remove('active');
+  $('#novelBox .novel-cg-img').click();
+  assert.ok($('#pgGlobalGallery.active'));
+  assert.equal($('#pgMainImg').src, 'https://test.invalid/cg.png');
+  assert.equal($('#msgMenu.active'), null);
+  a.novelBg = 'https://test.invalid/wallpaper.png';
+  w.enterNovelMode();
+  assert.match($('.novel-container').style.backgroundImage, /wallpaper\.png/);
+});
+
 test('空白、接口出错、截断、旧请求中的原文被删都不覆盖，可重试', async t => {
   const {w,a,api}=await prepare(t,range(31));
   a.autoMemory='旧摘要'; a.isCompressing=true;api(20);
@@ -115,7 +203,7 @@ for (const mode of ['chat','novel']) {
     assert.equal(a.autoMemory,'已总结');
     const row=$('.msg-row[data-index="12"]');
     assert.match(row.textContent,/记录13号/);
-    row.querySelector('.msg-bubble').click();
+    row.querySelector(mode==='novel' ? '.novel-prose' : '.msg-bubble').click();
     if (mode==='chat') await w.menuAction('delete');
     else {
       $('#msgMenu button[onclick*="toggleBatchDeleteMode"]').click();
