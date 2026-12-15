@@ -3578,7 +3578,15 @@ function escapeHtml(str) {
             if(isOk) { apiPresets.splice(i, 1); localStorage.setItem('panda_api_presets', JSON.stringify(apiPresets)); openPresetManager(); } 
         }
 
-        function loadPreset(i) { const p = apiPresets[i]; apiSettings = { url: p.url, key: p.key, model: p.model, limit: parseInt(p.limit)||500, temp: parseFloat(p.temp)||1.0, stream: p.stream !== false }; localStorage.setItem('panda_api_settings', JSON.stringify(apiSettings)); closeModal('presetModal'); renderSettings(); alert(`已载入预设：${p.name}`); }
+        function applyApiConfig(config) {
+            const next = { ...config };
+            delete next.name;
+            localStorage.setItem('panda_api_settings', JSON.stringify(next));
+            apiSettings = next;
+            window.apiSettings = next;
+            window.dispatchEvent(new Event('panda-api-config'));
+        }
+        function loadPreset(i) { const p = apiPresets[i]; if (!p) return; applyApiConfig({ url: p.url, key: p.key, model: p.model, limit: parseInt(p.limit)||500, temp: Number.isFinite(parseFloat(p.temp)) ? parseFloat(p.temp) : 1, stream: p.stream !== false }); closeModal('presetModal'); renderSettings(); alert(`已载入预设：${p.name}`); }
         function onModelSelect(sel) { 
             const val = sel.value; 
             if(val === '__MANUAL__') { sel.style.display = 'none'; const inp = document.getElementById('apiModel'); inp.style.display = 'block'; inp.value = ''; inp.focus(); } 
@@ -3593,6 +3601,8 @@ function escapeHtml(str) {
             const _streamEl = document.getElementById('apiStream');
             if (_streamEl) apiSettings.stream = _streamEl.checked;
             localStorage.setItem('panda_api_settings', JSON.stringify(apiSettings)); 
+            window.apiSettings = apiSettings;
+            window.dispatchEvent(new Event('panda-api-config'));
             document.getElementById('apiUrl').value = apiSettings.url; 
             if(alertMsg) alert('设置已保存！'); 
         }
@@ -9750,13 +9760,18 @@ window.renderMomentImgPreviews = function() {
         alert('生图预设已保存！');
     };
 
+    window.applyImgConfig = function(config) {
+        const next = JSON.parse(JSON.stringify(config));
+        delete next.name;
+        localStorage.setItem('panda_img_settings', JSON.stringify(next));
+        window.imgSettings = next;
+        window.dispatchEvent(new Event('panda-api-config'));
+    };
     window.loadImgPreset = function(i) {
         const idx = parseInt(i, 10);
         const p = window.imgPresets[idx];
         if (!p) return;
-        window.imgSettings = JSON.parse(JSON.stringify(p));
-        delete window.imgSettings.name;
-        try { localStorage.setItem('panda_img_settings', JSON.stringify(window.imgSettings)); } catch(e) {}
+        window.applyImgConfig(p);
         if (typeof window.renderSettings === 'function') window.renderSettings();
         alert(`已载入生图预设：${p.name}`);
     };
@@ -9844,6 +9859,7 @@ window.renderMomentImgPreviews = function() {
         'panda_img_settings',
         JSON.stringify(window.imgSettings)
     );
+    window.dispatchEvent(new Event('panda-api-config'));
 
     const ttsTemp = document.getElementById('ttsTempInput');
 
@@ -10094,7 +10110,11 @@ window.renderSettings = function() {
         } catch(e) { return null; }
     };
 
-    window.coreFetchImage = async function(url, key, model, size, prompt, negPrompt, statusEl, refImg) {
+    window.coreFetchImage = async function(url, key, model, size, prompt, negPrompt, statusEl, refImg, options = {}) {
+        const fetch = (endpoint, init) => {
+            options.signal?.throwIfAborted();
+            return (options.fetch || window.fetch).call(window, endpoint, { ...init, signal: options.signal });
+        };
         url = (url || '').trim().replace(/\/+$/, ''); key = (key || '').trim();
         size = (typeof size === 'string' && size.trim()) ? size.trim() : '832x1216';
         let w = parseInt(size.split('x')[0]) || 832; let h = parseInt(size.split('x')[1]) || 1216;
@@ -10112,7 +10132,7 @@ window.renderSettings = function() {
             const naiPayload = { input: prompt, model: model || "nai-diffusion-3", action: "generate", parameters: parameters };
             let res;
             try { res = await fetch(finalEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); } 
-            catch (err) { res = await fetch('https://corsproxy.io/?' + encodeURIComponent(finalEndpoint), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); }
+            catch (err) { if (options.signal) throw err; res = await fetch('https://corsproxy.io/?' + encodeURIComponent(finalEndpoint), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); }
             if (!res.ok) throw new Error(`服务器拒绝(${res.status})`);
             const _naiType = res.headers?.get?.('content-type') || '';
             if (/application\/json/i.test(_naiType)) {
@@ -10137,7 +10157,7 @@ window.renderSettings = function() {
                     fd.append('n', '1');
                     let res;
                     try { res = await fetch(editUrl, { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd }); }
-                    catch (err) { res = await fetch('https://corsproxy.io/?' + encodeURIComponent(editUrl), { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd }); }
+                    catch (err) { if (options.signal) throw err; res = await fetch('https://corsproxy.io/?' + encodeURIComponent(editUrl), { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd }); }
                     const data = await res.json(); if (data.error) throw new Error(data.error.message);
                     let imgUrl = data.data && data.data[0] && (data.data[0].url || data.data[0].b64_json);
                     if (!imgUrl) throw new Error('图片编辑接口未返回结果，该接口可能需要 gpt-image-1 或 dall-e-2 模型');
@@ -29114,6 +29134,223 @@ window.renderSettings = function() {
     place();
 })();
 
+</script>
+<style>
+#api-float { position:fixed; z-index:99990; display:grid; place-items:center; padding:0; width:52px; height:52px; border:1px solid #ffffffd9; border-radius:50%; background:radial-gradient(circle at 28% 20%,#fffdf9 0%,#f8e9ee 48%,#dcc3d2 100%); color:#875b75; box-shadow:inset 0 0 0 3px #ffffff45,inset 0 -2px 5px #a97a9326,0 5px 18px #62415829; touch-action:none; cursor:grab; transition:box-shadow .2s,color .2s; }
+#api-float svg { width:32px; height:32px; pointer-events:none; }
+#api-float:hover, #api-float[aria-expanded=true] { color:#67435e; box-shadow:inset 0 0 0 3px #ffffff65,0 6px 22px #62415840; }
+#api-float:active { cursor:grabbing; }
+#api-panel { position:fixed; z-index:99991; inset:auto  max(12px, env(safe-area-inset-right)) max(76px, env(safe-area-inset-bottom)) auto; box-sizing:border-box; width:min(360px, calc(100vw - 24px)); max-height:calc(100dvh - 100px); overflow:auto; overscroll-behavior:contain; padding:20px; border:1px solid #e3dce2; border-radius:22px; background:#fffafc; color:#493e46; box-shadow:0 12px 48px #50334830; font:14px/1.6 sans-serif; }
+#api-panel[hidden] { display:none; }
+#api-panel header, #api-panel .api-row { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+#api-panel header strong { flex:1; font-size:17px; }
+#api-panel button, #api-panel input, #api-panel select { font:inherit; border:1px solid #e3dce2; border-radius:10px; padding:9px; background:white; color:inherit; min-width:0; box-sizing:border-box; }
+#api-panel button { cursor:pointer; } #api-panel button:disabled { opacity:.5; cursor:default; }
+#api-panel button[aria-pressed=true] { background:#eee3eb; border-color:#ad8aa1; }
+#api-panel label { display:block; margin:10px 0; } #api-panel select, #api-model { width:100%; }
+#api-panel small { display:block; color:#7e707a; } #api-result { white-space:pre-wrap; overflow-wrap:anywhere; } #api-preview { max-width:100%; border-radius:12px; }
+#api-panel :focus-visible, #api-float:focus-visible { outline:3px solid #ad8aa1; outline-offset:3px; }
+</style>
+<script>
+// Isolated UI and transport: tests must never pass through business fetch wrappers.
+(() => {
+    const ball = document.createElement('button');
+    ball.id = 'api-float'; ball.setAttribute('aria-label', '打开 API 快捷设置');
+    ball.title = '模型切换与测试';
+    ball.innerHTML = '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="12.5" stroke="currentColor" stroke-opacity=".15"/><ellipse cx="16" cy="16" rx="12" ry="6" transform="rotate(-38 16 16)" stroke="currentColor" stroke-width="1.4"/><path d="M16 10.5 17.6 14.4 21.5 16 17.6 17.6 16 21.5 14.4 17.6 10.5 16 14.4 14.4Z" fill="currentColor"/><circle cx="25.4" cy="8.6" r="2.6" fill="#fffaf6" stroke="currentColor" stroke-width="1.4"/><circle cx="6.6" cy="23.4" r="2" fill="currentColor"/></svg>';
+    ball.setAttribute('aria-expanded', 'false'); ball.setAttribute('aria-controls', 'api-panel');
+    const panel = document.createElement('section'); panel.id = 'api-panel'; panel.hidden = true;
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'API 快捷设置');
+    panel.innerHTML = `<header><strong>API 快捷设置</strong><button id="api-close" aria-label="关闭快捷设置">关闭</button></header>
+        <div class="api-row"><button id="api-chat" aria-pressed="true">聊天</button><button id="api-image" aria-pressed="false">生图</button></div>
+        <small id="api-current"></small><label>已有预设<select id="api-preset"></select></label>
+        <label>模型名称<input id="api-model" autocomplete="off" placeholder="输入模型名称"></label>
+        <div class="api-row"><button id="api-apply">应用模型</button><button id="api-models">拉取模型</button></div>
+        <label>可用模型<select id="api-options"><option value="">请先拉取模型</option></select></label>
+        <small>测试将调用供应商接口，可能产生费用。结果仅在此面板显示。</small>
+        <div class="api-row"><button id="api-test">测试聊天</button><button id="api-cancel" disabled>取消请求</button></div>
+        <p id="api-result" role="status" aria-live="polite"></p><img id="api-preview" hidden alt="模型测试生成的图片">`;
+    document.body.append(ball, panel);
+    const $ = id => panel.querySelector('#api-' + id);
+    let tab = 'chat', active = null, returnFocus = null, drag = null, suppressClick = false;
+    const config = () => ({ ...(tab === 'chat' ? apiSettings : window.imgSettings) });
+    const signature = () => JSON.stringify(config());
+    const presets = () => tab === 'chat' ? apiPresets : (window.imgPresets || []);
+    const presetConfig = p => {
+        const next = { ...p }; delete next.name;
+        if (tab === 'chat') {
+            next.limit = parseInt(p.limit) || 500;
+            next.temp = Number.isFinite(parseFloat(p.temp)) ? parseFloat(p.temp) : 1;
+            next.stream = p.stream !== false;
+        }
+        return next;
+    };
+    const rawFetch = (...args) => (window._originalFetch || window.fetch).call(window, ...args);
+    const report = text => { $('result').textContent = text; };
+    function clearPreview() {
+        const img = $('preview');
+        if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+        img.removeAttribute('src'); img.hidden = true;
+    }
+    function cancel(message = '已取消等待并发送取消信号；供应商可能仍在处理或计费。') {
+        if (!active) return;
+        active.controller.abort(); clearTimeout(active.timer); active = null;
+        $('cancel').disabled = true; $('models').disabled = false; $('test').disabled = false;
+        report(message);
+    }
+    function refresh() {
+        const cfg = config();
+        $('current').textContent = '当前模型：' + (cfg.model || '未设置') + (tab === 'image' ? ' · 生图' + (cfg.toggle ? '已启用' : '未启用') : '');
+        $('model').value = cfg.model || '';
+        $('preset').replaceChildren(new Option('选择已有预设', ''));
+        presets().forEach((p, i) => $('preset').add(new Option(p.name || '预设 ' + (i + 1), String(i))));
+        const current = presetConfig(cfg);
+        const selected = presets().findIndex(p => {
+            const expected = presetConfig(p);
+            const normalize = value => typeof value === 'string' ? value.trim() : value;
+            return Object.keys(expected).length === Object.keys(current).length &&
+                Object.keys(expected).every(key => normalize(expected[key]) === normalize(current[key]));
+        });
+        $('preset').value = selected < 0 ? '' : String(selected);
+        $('options').replaceChildren(new Option('请先拉取模型', ''));
+        $('chat').setAttribute('aria-pressed', String(tab === 'chat'));
+        $('image').setAttribute('aria-pressed', String(tab === 'image'));
+        $('test').textContent = tab === 'chat' ? '测试聊天' : '测试生图';
+    }
+    function apply(next) {
+        try {
+            if (tab === 'chat') applyApiConfig(next); else window.applyImgConfig(next);
+            refresh(); report('配置已应用，后续请求使用新配置。');
+        } catch (_) { report('配置保存失败，请检查本地存储空间。'); }
+    }
+    function close() {
+        cancel(); panel.hidden = true; ball.setAttribute('aria-expanded', 'false');
+        (returnFocus?.isConnected && returnFocus !== document.body ? returnFocus : ball).focus({ preventScroll: true });
+    }
+    ball.onclick = () => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (!panel.hidden) return close();
+        returnFocus = document.activeElement; refresh(); panel.hidden = false;
+        ball.setAttribute('aria-expanded', 'true'); $('close').focus({ preventScroll: true });
+    };
+    $('close').onclick = close;
+    panel.onkeydown = e => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        if (e.key === 'Tab') {
+            const nodes = [...panel.querySelectorAll('button:not(:disabled), input, select')];
+            const first = nodes[0], last = nodes[nodes.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    };
+    for (const name of ['chat', 'image']) $(name).onclick = () => {
+        cancel(); tab = name; clearPreview(); report(''); refresh();
+    };
+    $('preset').onchange = () => {
+        const p = presets()[$('preset').value]; if (!p) return;
+        apply(presetConfig(p));
+    };
+    $('apply').onclick = () => {
+        const model = $('model').value.trim();
+        if (!model) return report('请输入模型名称。');
+        apply({ ...config(), model });
+    };
+    $('options').onchange = () => { if ($('options').value) $('model').value = $('options').value; };
+    $('cancel').onclick = () => cancel();
+    window.addEventListener('panda-api-config', () => { cancel('配置已更新，旧请求结果已隔离。'); if (!panel.hidden) refresh(); });
+    window.addEventListener('storage', e => { if (/^panda_(api|img)_settings$/.test(e.key || '')) { cancel('配置已更新，请重新打开面板。'); } });
+    async function request(kind) {
+        cancel(); clearPreview();
+        const cfg = config(), stamp = signature(), type = tab;
+        let base;
+        try {
+            base = new URL(cfg.url);
+            if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) throw new Error();
+        } catch (_) { return report('请先在设置页填写有效的 API 地址。'); }
+        if (kind === 'test' && !cfg.model) return report('请先设置模型名称。');
+        if (kind === 'test' && type === 'image' && !window.confirm('生图测试将调用当前供应商并可能产生费用。确认生成一张测试图片？')) return report('已取消生图测试。');
+        const token = { controller: new AbortController(), timer: null };
+        active = token; const started = performance.now();
+        const valid = () => active === token && tab === type && signature() === stamp && !panel.hidden;
+        token.timer = setTimeout(() => { if (active === token) cancel('请求超时，已发送取消信号；供应商可能仍在处理或计费。'); }, type === 'image' && kind === 'test' ? 120000 : 30000);
+        $('cancel').disabled = false; $('models').disabled = true; $('test').disabled = true; report('正在请求…');
+        try {
+            let result;
+            const signal = token.controller.signal;
+            if (kind === 'test' && type === 'image') {
+                result = await window.coreFetchImage(cfg.url, cfg.key, cfg.model, cfg.size, 'A small green leaf on a white background', cfg.negPrompt, null, cfg.imgRef, { signal, fetch: rawFetch });
+            } else {
+                let url = cfg.url.trim().replace(/\/+$/, '').replace(/\/(chat\/completions|images\/(generations|edits)|models)$/, '');
+                if (!url.endsWith('/v1')) url += '/v1';
+                url += kind === 'models' ? '/models' : '/chat/completions';
+                const headers = { 'Content-Type': 'application/json' };
+                if (cfg.key) headers.Authorization = 'Bearer ' + cfg.key;
+                const res = await rawFetch(url, { method: kind === 'models' ? 'GET' : 'POST', headers, signal,
+                    ...(kind === 'test' ? { body: JSON.stringify({ model: cfg.model, messages: [{ role: 'user', content: '请用一句话回答：2 加 3 等于多少？' }], max_tokens: 128, stream: false }) } : {}) });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                result = kind === 'models' ? (Array.isArray(data) ? data : data.data) : data.choices?.[0]?.message?.content;
+            }
+            if (!valid()) { if (typeof result === 'string' && result.startsWith('blob:')) URL.revokeObjectURL(result); return; }
+            if (kind === 'models') {
+                if (!Array.isArray(result)) throw new Error('format');
+                const models = [...new Set(result.map(m => typeof m === 'string' ? m : m?.id).filter(m => typeof m === 'string' && m.trim()))];
+                $('options').replaceChildren(new Option('选择模型后点击应用', ''));
+                models.forEach(m => $('options').add(new Option(m, m)));
+                report(models.length ? '已获取 ' + models.length + ' 个模型。' : '模型列表为空，可手工输入模型名称。');
+            } else {
+                if (typeof result !== 'string' || !result.trim()) throw new Error('format');
+                if (type === 'image') {
+                    if (!/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,|blob:)/i.test(result)) throw new Error('format');
+                    $('preview').src = result; $('preview').hidden = false;
+                }
+                const text = type === 'chat' ? (cfg.key ? result.split(cfg.key).join('[已隐藏]') : result) : '图片已生成';
+                report(text + '\n耗时 ' + ((performance.now() - started) / 1000).toFixed(1) + ' 秒');
+            }
+        } catch (error) {
+            if (valid()) report(/^HTTP \d{3}$/.test(error.message) ? error.message + '：请检查配置或服务状态。' : '请求失败或响应格式不支持，请检查服务配置。模型名称也可手工输入。');
+        } finally {
+            clearTimeout(token.timer);
+            if (active === token) { active = null; $('cancel').disabled = true; $('models').disabled = false; $('test').disabled = false; }
+        }
+    }
+    $('models').onclick = () => request('models'); $('test').onclick = () => request('test');
+    let position;
+    try { position = JSON.parse(localStorage.getItem('panda_api_float_position')); } catch (_) {}
+    function place(x = position?.x, y = position?.y) {
+        const v = window.visualViewport;
+        ball.style.setProperty('--safe-top', 'env(safe-area-inset-top, 0px)');
+        ball.style.setProperty('--safe-bottom', 'env(safe-area-inset-bottom, 0px)');
+        ball.style.setProperty('--safe-left', 'env(safe-area-inset-left, 0px)');
+        ball.style.setProperty('--safe-right', 'env(safe-area-inset-right, 0px)');
+        const style = getComputedStyle(ball), safe = edge => parseFloat(style.getPropertyValue('--safe-' + edge)) || 0;
+        const left = (v?.offsetLeft || 0) + 12 + safe('left'), top = (v?.offsetTop || 0) + 12 + safe('top');
+        const right = (v?.offsetLeft || 0) + (v?.width || innerWidth) - 64 - safe('right');
+        const bottom = (v?.offsetTop || 0) + (v?.height || innerHeight) - 76 - safe('bottom');
+        position = { x: Math.max(left, Math.min(Number.isFinite(x) ? x : right, right)), y: Math.max(top, Math.min(Number.isFinite(y) ? y : bottom, bottom)) };
+        ball.style.left = position.x + 'px'; ball.style.top = position.y + 'px';
+    }
+    ball.onpointerdown = e => {
+        if (e.button !== 0) return;
+        suppressClick = false; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ...position, startX: position.x, startY: position.y, moved: false };
+        drag.x = e.clientX; drag.y = e.clientY; ball.setPointerCapture?.(e.pointerId);
+    };
+    ball.onpointermove = e => {
+        if (!drag || drag.id !== e.pointerId) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.hypot(dx, dy) > 6) drag.moved = true;
+        if (drag.moved) place(drag.startX + dx, drag.startY + dy);
+    };
+    const endDrag = () => {
+        if (!drag) return;
+        suppressClick = drag.moved; drag = null;
+        try { localStorage.setItem('panda_api_float_position', JSON.stringify(position)); } catch (_) {}
+    };
+    ball.onpointerup = endDrag; ball.onpointercancel = endDrag;
+    ball.onkeydown = () => { suppressClick = false; };
+    window.addEventListener('resize', () => place()); window.visualViewport?.addEventListener('resize', () => place());
+    place();
+})();
 </script>
 </body>
 </html>
