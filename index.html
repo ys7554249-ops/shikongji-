@@ -4416,6 +4416,28 @@ function renderNovelContent() {
                 margin: 0 !important;
                 flex: none !important;
             }
+            /* 线下 CG 用整幅大图呈现，避免被气泡缩成缩略图 */
+            #novelBox .msg-bubble:has(.novel-cg-img) {
+                width: 100% !important;
+                max-width: min(100%, 720px) !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            #novelBox .novel-cg-img {
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                max-height: 78vh !important;
+                object-fit: contain !important;
+                border-radius: 14px !important;
+                display: block !important;
+                margin: 6px 0 10px !important;
+                box-shadow: 0 12px 34px rgba(0,0,0,0.2) !important;
+                cursor: zoom-in;
+            }
         </style>`);
     }
 
@@ -4464,7 +4486,7 @@ function renderNovelContent() {
         
         if (msg.type === 'img') {
             // 🖼️ 线下专属大画幅 CG 渲染
-            contentHtml = `<img src="${msg.content}" style="width:100%; max-width:450px; border-radius:12px; display:block; margin: 10px 0; box-shadow:0 8px 25px rgba(0,0,0,0.15);" onclick="if(window.openGlobalGallery)window.openGlobalGallery(this.src)">`;
+            contentHtml = `<img class="novel-cg-img" src="${msg.content}" loading="lazy" decoding="async" onclick="if(window.openGlobalGallery)window.openGlobalGallery(this.src)">`;
         } else {
             let text = msg.content || msg.text || ''; 
             let cleanText = text.replace(/^\s*\d{1,2}"\s*$/gm, '').replace(/\n\s*\n/g, '\n').trim();
@@ -10107,6 +10129,81 @@ window.renderSettings = function() {
             const data = await res.json(); if (data.error) throw new Error(data.error.message);
             let imgUrl = data.data[0].url || data.data[0].b64_json; if (data.data[0].b64_json && !imgUrl.startsWith('http')) imgUrl = "data:image/png;base64," + data.data[0].b64_json; return imgUrl;
         }
+    };
+
+    // 通用流式对话：优先读取 SSE，接口不支持流式时自动回落为普通 JSON。
+    window.pandaReadChatStream = async function(apiSet, messages, temperature, onDelta, signal) {
+        let endpoint = apiSet.url ? String(apiSet.url).trim().replace(/\/+$/, '') : 'https://api.deepseek.com';
+        if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
+
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiSet.key}` },
+            body: JSON.stringify({ model: apiSet.model, messages, temperature: temperature ?? 0.9, stream: true }),
+            signal
+        });
+
+        if (!res.ok) {
+            let detail = '';
+            try {
+                const err = await res.json();
+                detail = err?.error?.message || err?.message || '';
+            } catch(e) {}
+            throw new Error(`HTTP ${res.status}${detail ? '：' + detail : ''}`);
+        }
+
+        const contentType = res.headers?.get?.('content-type') || '';
+        if (res.body?.getReader && !/application\/json/i.test(contentType)) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let full = '';
+            let raw = '';
+            const consumeLine = line => {
+                line = line.trim();
+                if (!line || line.startsWith(':')) return;
+                if (line.startsWith('data:')) line = line.slice(5).trim();
+                if (!line || line === '[DONE]') return;
+                try {
+                    const json = JSON.parse(line);
+                    const choice = json.choices?.[0];
+                    const piece = choice?.delta?.content ?? choice?.message?.content ?? '';
+                    if (piece) {
+                        full += piece;
+                        onDelta?.(full, piece);
+                    }
+                } catch(e) {}
+            };
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const chunk = decoder.decode(value, { stream: true });
+                raw += chunk;
+                buffer += chunk;
+                let idx;
+                while ((idx = buffer.indexOf('\n')) !== -1) {
+                    consumeLine(buffer.slice(0, idx));
+                    buffer = buffer.slice(idx + 1);
+                }
+            }
+            buffer += decoder.decode();
+            if (buffer.trim()) consumeLine(buffer);
+            if (!full && raw.trim()) {
+                // 兼容把 SSE 标成 text/plain、或直接回 JSON 的接口
+                try {
+                    const data = JSON.parse(raw.trim());
+                    const text = data.choices?.[0]?.message?.content || '';
+                    if (text) { full = text; onDelta?.(text, text); }
+                } catch(e) {}
+            }
+            return full;
+        }
+
+        const data = await res.json();
+        if (data.error) throw new Error(data.error.message || '对话接口返回错误');
+        const text = data.choices?.[0]?.message?.content || '';
+        if (text) onDelta?.(text, text);
+        return text;
     };
 
         window.coreFetchTTS = async function(url, key, model, voice, text, statusEl, signal) {
@@ -21423,6 +21520,7 @@ ${npcListStr}
         gallery.classList.add('active');
         if (navigator.vibrate) navigator.vibrate(20);
     }
+    window.openGlobalGallery = openGlobalGallery;
 
     // 3. 强力跨域下载引擎
     window.forceDownloadCurrentImg = async function(e) {
@@ -25182,13 +25280,16 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
     .tm-archive-btn:active { background: rgba(212,175,55,0.1); transform: scale(0.95); }
 
     /* --- 穿越结果界面 --- */
-    .tm-result-overlay { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; opacity: 0; transition: 0.5s; }
+    .tm-result-overlay { position: fixed; inset: 0; background: #08080A; z-index: 9999; display: none; flex-direction: column; opacity: 0; transition: 0.5s; }
     .tm-result-overlay.active { display: flex; opacity: 1; }
-    .tm-result-img-box { position: relative; width: 100%; height: 40vh; background: #111; overflow: hidden; flex-shrink:0; }
-    .tm-result-img { width: 100%; height: 100%; object-fit: cover; opacity: 0; filter: blur(10px); transition: filter 1s ease, opacity 1s ease; }
-    .tm-result-img.loaded { opacity: 0.8; filter: blur(0px); }
+    .tm-result-img-box { position: relative; width: 100%; height: clamp(260px, 52vh, 680px); background: #111; overflow: hidden; flex-shrink:0; cursor: zoom-in; }
+    .tm-result-img { width: 100%; height: 100%; object-fit: cover; object-position: center 28%; opacity: 0; filter: blur(10px); transition: filter 1s ease, opacity 1s ease; }
+    .tm-result-img.loaded { opacity: 0.92; filter: blur(0px); }
     .tm-img-scanning { filter: blur(15px) grayscale(80%) sepia(50%) hue-rotate(180deg) !important; opacity: 0.6 !important; }
-    .tm-result-img-mask { position: absolute; inset: 0; background: linear-gradient(to top, #000 0%, transparent 60%); pointer-events:none; }
+    .tm-result-img-mask { position: absolute; inset: 0; background: linear-gradient(to top, #08080A 0%, rgba(8,8,10,0.2) 45%, transparent 75%); pointer-events:none; }
+    .tm-img-expand { position: absolute; right: 14px; bottom: 14px; z-index: 5; color: rgba(255,255,255,0.72); background: rgba(0,0,0,0.42); border: 1px solid rgba(255,255,255,0.22); border-radius: 999px; font-size: 11px; letter-spacing: 1px; padding: 5px 11px; backdrop-filter: blur(8px); pointer-events: none; }
+    .tm-toast { position: absolute; left: 50%; bottom: 140px; transform: translate(-50%, 10px); background: rgba(20,20,24,0.92); border: 1px solid rgba(212,175,55,0.5); color: #f0e6c8; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; padding: 10px 18px; border-radius: 12px; max-width: 82%; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 20; opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease; }
+    .tm-toast.show { opacity: 1; transform: translate(-50%, 0); }
     
     .tm-chat-header { position: absolute; top: max(env(safe-area-inset-top), 20px); left: 20px; right: 20px; display: flex; justify-content: space-between; align-items: center; z-index: 10; }
     .tm-result-badge { background: rgba(0,0,0,0.6); border: 1px solid #D4AF37; color: #D4AF37; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; letter-spacing: 1px; backdrop-filter: blur(5px); }
@@ -25196,10 +25297,22 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
     .tm-save-action:active { transform: scale(0.9); }
 
     /* --- 聊天区域 --- */
-    .tm-chat-container { flex: 1; background: #000; display: flex; flex-direction: column; position: relative; z-index: 2; border-radius: 20px 20px 0 0; padding: 15px; margin-top: -20px; min-height: 0; }
-    .tm-chat-log { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 15px; padding-bottom: 15px; scrollbar-width: none; }
+    .tm-chat-container { flex: 1; background: linear-gradient(to bottom, #08080A, #000); display: flex; flex-direction: column; position: relative; z-index: 2; border-radius: 0; padding: 6px 20px 8px; margin-top: -28px; min-height: 0; }
+    .tm-chat-log { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 20px; padding-bottom: 18px; scrollbar-width: none; }
     .tm-chat-log::-webkit-scrollbar { display: none; }
-    .tm-msg-sys { font-size: 13px; color: #888; text-align: justify; line-height: 1.6; font-style: italic; background: rgba(255,255,255,0.03); padding: 12px 15px; border-radius: 12px; border-left: 2px solid #555; margin-bottom: 10px; }
+    .tm-msg-sys { font-size: 14px; color: #9a9a9a; text-align: justify; line-height: 1.95; font-style: italic; background: linear-gradient(90deg, rgba(212,175,55,0.1), transparent); padding: 10px 14px 10px 16px; border-left: 2px solid rgba(212,175,55,0.55); border-radius: 0; margin-bottom: 2px; }
+    .tm-line { display: flex; flex-direction: column; width: 100%; animation: tmLineIn 0.36s ease; }
+    .tm-line.other { align-items: flex-start; }
+    .tm-line.me { align-items: flex-end; }
+    .tm-line .tm-line-name { font-size: 11px; font-weight: bold; letter-spacing: 1.5px; margin-bottom: 6px; }
+    .tm-line.other .tm-line-name { color: #D4AF37; }
+    .tm-line.me .tm-line-name { color: #777; }
+    .tm-line .tm-line-text { font-size: 16px; line-height: 1.95; white-space: pre-wrap; text-align: justify; word-break: break-word; width: 100%; }
+    .tm-line.other .tm-line-text { color: #ececec; }
+    .tm-line.me .tm-line-text { color: #a8a8a8; text-align: right; font-size: 15px; }
+    .tm-line.typing .tm-line-text::after { content: ''; display: inline-block; width: 7px; height: 1.05em; margin-left: 3px; background: #D4AF37; vertical-align: -0.16em; animation: tmCaret 0.85s steps(1) infinite; }
+    @keyframes tmLineIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes tmCaret { 0%, 45% { opacity: 1; } 46%, 100% { opacity: 0; } }
     .tm-bubble-wrap { display: flex; flex-direction: column; width: 100%; }
     .tm-bubble-wrap.other { align-items: flex-start; }
     .tm-bubble-wrap.me { align-items: flex-end; }
@@ -25344,12 +25457,13 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                 <div class="tm-wormhole" id="tmWormhole"><div class="tm-spin-circle"></div><div class="tm-load-text" id="tmLoadTxt">Warping spacetime...</div></div>
 
                 <div class="tm-result-overlay" id="tmResultOverlay">
-                    <div class="tm-result-img-box">
+                    <div class="tm-result-img-box" onclick="window.tmOpenResultImg()">
                         <img class="tm-result-img" id="tmResultImg" src="">
                         <div class="tm-result-img-mask"></div>
+                        <div class="tm-img-expand">轻点查看大图</div>
                         <div class="tm-chat-header">
                             <div class="tm-result-badge" id="tmResultBadge">TIMELINE</div>
-                            <div class="tm-save-action" onclick="window.tmSaveCurrent()">💾 存档</div>
+                            <div class="tm-save-action" onclick="event.stopPropagation(); window.tmSaveCurrent()">💾 存档</div>
                         </div>
                     </div>
                     <div class="tm-chat-container">
@@ -25360,6 +25474,7 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
                         </div>
                         <div class="tm-close-result" onclick="window.tmExitAndInjectDream()">[ 断开通讯 / 梦境倒灌并返回 ]</div>
                     </div>
+                    <div class="tm-toast" id="tmToast"></div>
                 </div>
 
                 <div class="tm-archive-overlay" id="tmArchiveOverlay">
@@ -25587,88 +25702,146 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
 （动作描写）他/她说的第一句话`;
 
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 35000); 
+        const timeoutId = setTimeout(() => controller.abort(), 90000);
+
+        window.tmCurrentSaveId = null;
+        window.tmCharName = s.name;
+        window.tmTargetDisplay = targetCoordinate.substring(0, 10);
+        window.tmSysPrompt = jumpPrompt;
+        window.tmHistory = [{ role: 'system', content: window.tmSysPrompt }];
+
+        // 先把门打开，让首段文字流式落进沉浸式叙事页，而不是盯着虫洞等一次性结果。
+        wormhole.classList.remove('active');
+        document.getElementById('tmResultBadge').innerText = `TIMELINE: ${window.tmTargetDisplay}`;
+        let placeholderImg = s.avatar || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect fill='%231A1A1E' width='400' height='300'/%3E%3C/svg%3E";
+        window.tmCurrentImg = placeholderImg;
+        const imgEl = document.getElementById('tmResultImg');
+        imgEl.classList.remove('loaded', 'tm-img-scanning');
+        imgEl.src = placeholderImg;
+        if (imgEl.complete) imgEl.classList.add('loaded');
+        else imgEl.onload = () => imgEl.classList.add('loaded');
+        window.renderTMChat();
+        document.getElementById('tmResultOverlay').classList.add('active');
+
+        const resultOwns = tmOwner(document.getElementById('tmResultOverlay'));
+        const streamLine = tmStartStreamLine();
 
         try {
-            loadTxt.innerText = "Locking Absolute Coordinates...\n(正在锚定绝对坐标与人设...)";
-            let endpoint = api.url.trim().replace(/\/+$/, '');
-            if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
-            
-            const res = await fetch(endpoint, {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-                body: JSON.stringify({ model: api.model, messages: [{role:'system', content: jumpPrompt}, {role:'user', content: prompt}], temperature: 0.8 }),
-                signal: controller.signal
-            });
+            let reply = await window.pandaReadChatStream(
+                api,
+                [{role:'system', content: jumpPrompt}, {role:'user', content: prompt}],
+                0.8,
+                full => { if (resultOwns() && streamLine) streamLine.render(full); },
+                controller.signal
+            );
             clearTimeout(timeoutId);
+            if (!resultOwns()) return;
+            reply = String(reply || '').trim();
+            if (!reply) throw new Error("接口没有返回内容");
 
-            const data = await res.json();
-            if (!owns()) return;
-            if (data.error) throw new Error(data.error.message);
-            
-            // 🌟 核心修改点：使用纯文本正则提取，告别 JSON 解析崩溃！
-            let reply = data.choices[0].message.content.trim();
-            
-            // 提取出图片提示词
             let imgPromptMatch = reply.match(/\[IMAGE:\s*([\s\S]*?)(?:\]|$)/i);
-            let imgPrompt = "1boy, 1girl, masterpiece, high quality"; // 兜底提示词
-            if (imgPromptMatch) {
-                imgPrompt = imgPromptMatch[1].trim();
-                reply = reply.replace(imgPromptMatch[0], '').trim(); // 把带有 [IMAGE:...] 的整段从对话文字中删掉
-            }
+            let imgPrompt = imgPromptMatch ? imgPromptMatch[1].trim() : "";
+            if (imgPromptMatch) reply = reply.replace(imgPromptMatch[0], '').trim();
 
-            window.tmCurrentSaveId = null; window.tmCharName = s.name; window.tmTargetDisplay = targetCoordinate.substring(0, 10);
-            window.tmSysPrompt = jumpPrompt;
-            window.tmHistory = [
-                { role: 'system', content: window.tmSysPrompt },
-                { role: 'assistant', content: reply }
-            ];
-
-            // 开始渲染画面
-            // 用角色头像当时空残影，不再调用生图
-            let finalImgUrl = s.avatar || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect fill='%231A1A1E' width='400' height='300'/%3E%3C/svg%3E";
-
-            window.tmCurrentImg = finalImgUrl;
-            document.getElementById('tmResultBadge').innerText = `TIMELINE: ${window.tmTargetDisplay}`;
-            const imgEl = document.getElementById('tmResultImg');
-            imgEl.classList.remove('loaded'); imgEl.src = finalImgUrl; imgEl.onload = () => imgEl.classList.add('loaded');
-
+            window.tmHistory.push({ role: 'assistant', content: reply });
+            if (streamLine) streamLine.finish();
             window.renderTMChat();
-            wormhole.classList.remove('active');
-            document.getElementById('tmResultOverlay').classList.add('active');
+
+            // 有生图引擎时，首屏直接生成一张大幅时空残影；没有就保留角色头像。
+            if (imgApi.toggle && imgApi.key && imgApi.url && typeof window.coreFetchImage === 'function') {
+                const cgPrompt = `${imgApi.posPrompt || 'masterpiece, best quality, cinematic wide shot, korean webtoon style'}, ${imgPrompt || `${targetCoordinate}, ${s.name}, ${reply.slice(0, 180)}`}`;
+                window.coreFetchImage(imgApi.url, imgApi.key, imgApi.model, imgApi.size, cgPrompt, imgApi.negPrompt || 'nsfw, lowres, bad anatomy, deformed', null, s.refImg || imgApi.imgRef)
+                    .then(url => {
+                        if (!resultOwns()) return;
+                        if (!url) { window.tmToast('时空残影生成失败：接口没有返回图片'); return; }
+                        window.tmCurrentImg = url;
+                        imgEl.classList.remove('loaded');
+                        imgEl.src = url;
+                        imgEl.onload = () => imgEl.classList.add('loaded');
+                    })
+                    .catch(e => {
+                        console.warn('时空残影生成失败:', e);
+                        if (resultOwns()) window.tmToast('时空残影生成失败：' + (e?.message || '未知错误'));
+                    });
+            }
         } catch(e) {
             clearTimeout(timeoutId);
-            if (!owns()) return;
-            wormhole.classList.remove('active');
-            alert(e.name === 'AbortError' ? "🚨 时空通讯失败：大模型思考超时！" : "🚨 时空乱流导致连接断开：" + e.message);
+            if (!resultOwns()) return;
+            if (streamLine) streamLine.remove();
+            window.tmHistory.push({ role: 'assistant', content: `（时空乱流导致连接断开：${e.name === 'AbortError' ? '大模型思考超时' : e.message}）` });
+            window.renderTMChat();
         }
     };
 
     // ================== 动态聊天渲染与发送 ==================
+    function tmPlainText(text) {
+        return String(text || '')
+            .replace(/\[IMAGE:\s*([\s\S]*?)(?:\]|$)/ig, '')
+            .replace(/\[状态心声[:：][\s\S]*?(?:\]|$)/ig, '')
+            .trim();
+    }
+
+    // 把一条角色回复拆成沉浸式叙事：旁白独立成段，其余按段落铺在背景上，不再套气泡。
+    function tmAssistantHtml(text) {
+        let body = tmPlainText(text);
+        let html = '';
+        const narr = body.match(/^\[旁白[:：]\s*([\s\S]*?)(?:\]|$)/);
+        if (narr) {
+            html += `<div class="tm-msg-sys">${escapeHtml(narr[1].trim())}</div>`;
+            body = body.slice(narr[0].length).trim();
+        }
+        const paragraphs = body.split(/\n+/).map(p => p.trim()).filter(Boolean);
+        if (paragraphs.length) {
+            html += `<div class="tm-line other"><div class="tm-line-name">${escapeHtml(window.tmCharName || '')}</div><div class="tm-line-text">${paragraphs.map(escapeHtml).join('<br><br>')}</div></div>`;
+        }
+        return html;
+    }
+
+    function tmUserHtml(text) {
+        let myName = window.mySettings?.name || "我";
+        return `<div class="tm-line me"><div class="tm-line-name">${escapeHtml(myName)}</div><div class="tm-line-text">${escapeHtml(tmPlainText(text)).replace(/\n/g, '<br>')}</div></div>`;
+    }
+
     window.renderTMChat = function() {
         const log = document.getElementById('tmChatLog');
-        let myName = window.mySettings?.name || "我";
-
+        if (!log) return;
         log.innerHTML = window.tmHistory.filter(m => m.role !== 'system').map(m => {
-            if (m.role === 'user') return `<div class="tm-bubble-wrap me"><div class="tm-name-tag">${myName}</div><div class="tm-bubble">${m.content}</div></div>`;
-            
-            let text = m.content;
-            let sysPart = "";
-            // 清理 UI 界面中可能泄漏的 [IMAGE:xxx] 标签（以防万一）
-            text = text.replace(/\[IMAGE:\s*([\s\S]*?)(?:\]|$)/ig, '').trim();
-
-            if (text.startsWith('[旁白：')) {
-                let endIdx = text.indexOf(']');
-                if (endIdx !== -1) {
-                    sysPart = `<div class="tm-msg-sys">${text.substring(4, endIdx)}</div>`;
-                    text = text.substring(endIdx + 1).trim();
-                }
-            }
-            let charHtml = text ? `<div class="tm-bubble-wrap other"><div class="tm-name-tag">${window.tmCharName}</div><div class="tm-bubble">${text}</div></div>` : '';
-            return sysPart + charHtml;
+            if (m.role === 'user') return tmUserHtml(m.content);
+            return tmAssistantHtml(m.content);
         }).join('');
-        
-        setTimeout(() => log.scrollTop = log.scrollHeight, 50);
+        setTimeout(() => { log.scrollTop = log.scrollHeight; }, 50);
     };
+
+    // 结果页内的轻提示，用于生图失败等需要让玩家看见的反馈
+    window.tmToast = function(msg, ms) {
+        const el = document.getElementById('tmToast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(window._tmToastT);
+        window._tmToastT = setTimeout(() => el.classList.remove('show'), ms || 3200);
+    };
+
+    function tmStartStreamLine() {
+        const log = document.getElementById('tmChatLog');
+        if (!log) return null;
+        const el = document.createElement('div');
+        el.className = 'tm-line other typing';
+        el.innerHTML = `<div class="tm-line-name">${escapeHtml(window.tmCharName || '')}</div><div class="tm-line-text"></div>`;
+        log.appendChild(el);
+        log.scrollTop = log.scrollHeight;
+        return {
+            render(full) {
+                const textEl = el.querySelector('.tm-line-text');
+                if (!textEl) return;
+                // 流式阶段旁白可能尚未闭合，整段剥离，只让台词/动作逐字浮现
+                textEl.textContent = tmPlainText(full).replace(/^\[旁白[:：][\s\S]*?(?:\]|$)/, '').replace(/^\s+/, '');
+                log.scrollTop = log.scrollHeight;
+            },
+            finish() { el.classList.remove('typing'); },
+            remove() { el.remove(); }
+        };
+    }
 
     window.tmSendMsg = async function() {
         const owns = tmOwner(document.getElementById('tmResultOverlay'));
@@ -25681,23 +25854,16 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         window.tmHistory.push({ role: 'user', content: val });
         window.renderTMChat();
 
-        const log = document.getElementById('tmChatLog');
-        const typingId = 'tm-typing-' + Date.now();
-        log.insertAdjacentHTML('beforeend', `<div id="${typingId}" style="color:#D4AF37; font-size:11px; margin-top:5px; font-weight:bold; animation:pulseOpacity 1s infinite;">时空波纹传输中...</div>`);
-        log.scrollTop = log.scrollHeight + 100;
-
         const api = JSON.parse(localStorage.getItem('panda_api_settings') || '{}');
+        if (!api.key) { window.tmHistory.pop(); window.renderTMChat(); return alert("⚠️ 请先去【设置】配置 API Key！"); }
+        const streamLine = tmStartStreamLine();
         try {
-            let endpoint = api.url.trim().replace(/\/+$/, '');
-            if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
-
-            const res = await fetch(endpoint, {
-                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.key}` },
-                body: JSON.stringify({ model: api.model, messages: window.tmHistory, temperature: 0.9 })
+            let reply = await window.pandaReadChatStream(api, window.tmHistory, 0.9, full => {
+                if (owns() && streamLine) streamLine.render(full);
             });
-            const data = await res.json();
             if (!owns()) return;
-            let reply = data.choices[0].message.content.trim();
+            reply = String(reply || '').trim();
+            if (!reply) throw new Error("接口没有返回内容");
             
             // ✂️ 剥离并提取 AI 返回的图片提示词
             let imgPromptMatch = reply.match(/\[IMAGE:\s*([\s\S]*?)(?:\]|$)/i);
@@ -25708,24 +25874,23 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
             }
 
             window.tmHistory.push({ role: 'assistant', content: reply });
+            if (streamLine) streamLine.finish();
             
             // 🎨 触发背景实时重绘
             if (imgPrompt) window.tmUpdateTopImage(imgPrompt);
 
         } catch(e) {
             if (!owns()) return;
+            if (streamLine) streamLine.remove();
             window.tmHistory.push({ role: 'assistant', content: `（时空信号中断：${e.message}）` });
         }
-        
-        const typeEl = document.getElementById(typingId);
-        if(typeEl) typeEl.remove();
         window.renderTMChat();
     };
 
     // 动态图片更新引擎
     window.tmUpdateTopImage = async function(imgPrompt) {
-        return; // 生图功能已关闭
-
+        const imgApi = JSON.parse(localStorage.getItem('panda_img_settings') || '{}');
+        if (!imgApi.toggle || !imgApi.key || !imgApi.url || typeof window.coreFetchImage !== 'function') return;
         const imgEl = document.getElementById('tmResultImg');
         const badgeEl = document.getElementById('tmResultBadge');
         
@@ -25737,24 +25902,32 @@ ${ps.map((p,i)=>`<option value="${i}" ${s.userPersonaId==i?'selected':''}>${p.na
         imgEl.classList.add('tm-img-scanning'); // 开启扫描模糊特效
 
         try {
-            let basePos = imgApi.posPrompt || "masterpiece, best quality, highly detailed";
+            let basePos = imgApi.posPrompt || "masterpiece, best quality, highly detailed, cinematic wide shot";
             let finalImagePrompt = `${basePos}, ${imgPrompt}`;
             let baseNeg = imgApi.negPrompt || "nsfw, lowres, bad anatomy, deformed, ugly";
 
             let newImgUrl = await window.coreFetchImage(imgApi.url, imgApi.key, imgApi.model, imgApi.size, finalImagePrompt, baseNeg, null, imgApi.imgRef);
+            if (!newImgUrl) throw new Error('接口没有返回图片');
             window.tmCurrentImg = newImgUrl; 
             
-            imgEl.onload = () => imgEl.classList.remove('tm-img-scanning');
+            imgEl.onload = () => { imgEl.classList.remove('tm-img-scanning'); imgEl.classList.add('loaded'); };
             imgEl.src = newImgUrl;
             
         } catch (e) {
             console.warn("时空机动态生图失败:", e);
             imgEl.classList.remove('tm-img-scanning');
+            window.tmToast('时空画面重构失败：' + (e?.message || '未知错误'));
         } finally {
             badgeEl.innerText = oldBadgeText;
             badgeEl.style.borderColor = "#D4AF37";
             badgeEl.style.color = "#D4AF37";
         }
+    };
+
+    window.tmOpenResultImg = function() {
+        const src = document.getElementById('tmResultImg')?.src;
+        if (!src || src === window.location.href) return;
+        if (typeof window.openGlobalGallery === 'function') window.openGlobalGallery(src);
     };
 })();
 </script>
