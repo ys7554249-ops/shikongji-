@@ -2777,6 +2777,8 @@ if (apiSettings.temp < 0) {
 if (apiSettings.temp > 2) {
     apiSettings.temp = 2;
 }
+// 流式输出开关，默认开启；旧配置缺失时补 true
+apiSettings.stream = apiSettings.stream === false ? false : true;
 let apiPresets = PandaStore.get('panda_api_presets', []);
 
         let currentMode = 'chat'; 
@@ -3530,6 +3532,13 @@ function escapeHtml(str) {
                         <div class="set-row"><label class="set-label">记忆条数限制</label><input class="set-input" id="apiLimit" type="number" value="${apiSettings.limit}" placeholder="默认 500"><div style="font-size:10px;color:#999;margin-top:5px">聊天请求读取最近 N 条消息。自动摘要单独保存，保留聊天原文。条数越大，消耗越多。</div></div>
                         <div style="height:10px"></div>
                         <div class="set-row"><div class="range-wrap"><label class="set-label" style="width:100px">活跃度 (Temp)</label><span id="tempVal" style="font-weight:bold">${apiSettings.temp}</span></div><input type="range" id="apiTemp" min="0" max="2" step="0.1" value="${apiSettings.temp}" oninput="document.getElementById('tempVal').innerText=this.value"></div>
+                        <div class="set-row" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; background:#EEF3FF; padding:10px 12px; border-radius:10px;">
+                            <div>
+                                <label class="set-label" style="margin:0; font-weight:bold; color:#3949AB;">流式输出（逐字显示）</label>
+                                <div style="font-size:10px; color:#888; margin-top:3px;">线下剧场、时空机等支持流式的接口会边生成边显示；接口不支持时自动回落为整段返回。</div>
+                            </div>
+                            <input type="checkbox" id="apiStream" ${apiSettings.stream ? 'checked' : ''} style="width:24px;height:24px;accent-color:#3949AB; cursor:pointer;">
+                        </div>
                         <button class="set-btn btn-primary" onclick="saveSettings(true)" style="width:100%;margin-top:10px"><svg class="hw-icon" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:#fff"><polyline points="20 6 9 17 4 12"/></svg> 保存全部设置</button>
                     </div>
                     <div class="set-card">
@@ -3558,7 +3567,7 @@ function escapeHtml(str) {
             const url = document.getElementById('apiUrl').value; const key = document.getElementById('apiKey').value; const model = document.getElementById('apiModel').value;
             if(!url) return window.pandaAlert ? window.pandaAlert('没填地址怎么存？') : alert('没填地址怎么存？'); 
             const name = window.pandaPrompt ? await window.pandaPrompt("给这个配置起个名字：", "我的配置 " + (apiPresets.length + 1)) : prompt("给这个配置起个名字：", "我的配置 " + (apiPresets.length + 1));
-            if(name) { apiPresets.push({ name, url, key, model, limit: document.getElementById('apiLimit').value, temp: document.getElementById('apiTemp').value }); localStorage.setItem('panda_api_presets', JSON.stringify(apiPresets)); if(window.pandaAlert) window.pandaAlert('预设已保存！'); else alert('预设已保存！'); }
+            if(name) { const _s = document.getElementById('apiStream'); apiPresets.push({ name, url, key, model, limit: document.getElementById('apiLimit').value, temp: document.getElementById('apiTemp').value, stream: _s ? _s.checked : true }); localStorage.setItem('panda_api_presets', JSON.stringify(apiPresets)); if(window.pandaAlert) window.pandaAlert('预设已保存！'); else alert('预设已保存！'); }
         }
 
         async function delPreset(i) { 
@@ -3566,7 +3575,7 @@ function escapeHtml(str) {
             if(isOk) { apiPresets.splice(i, 1); localStorage.setItem('panda_api_presets', JSON.stringify(apiPresets)); openPresetManager(); } 
         }
 
-        function loadPreset(i) { const p = apiPresets[i]; apiSettings = { url: p.url, key: p.key, model: p.model, limit: parseInt(p.limit)||500, temp: parseFloat(p.temp)||1.0 }; localStorage.setItem('panda_api_settings', JSON.stringify(apiSettings)); closeModal('presetModal'); renderSettings(); alert(`已载入预设：${p.name}`); }
+        function loadPreset(i) { const p = apiPresets[i]; apiSettings = { url: p.url, key: p.key, model: p.model, limit: parseInt(p.limit)||500, temp: parseFloat(p.temp)||1.0, stream: p.stream !== false }; localStorage.setItem('panda_api_settings', JSON.stringify(apiSettings)); closeModal('presetModal'); renderSettings(); alert(`已载入预设：${p.name}`); }
         function onModelSelect(sel) { 
             const val = sel.value; 
             if(val === '__MANUAL__') { sel.style.display = 'none'; const inp = document.getElementById('apiModel'); inp.style.display = 'block'; inp.value = ''; inp.focus(); } 
@@ -3578,6 +3587,8 @@ function escapeHtml(str) {
             apiSettings.model = document.getElementById('apiModel').value; 
             apiSettings.limit = parseInt(document.getElementById('apiLimit').value) || 500; 
             apiSettings.temp = parseFloat(document.getElementById('apiTemp').value); 
+            const _streamEl = document.getElementById('apiStream');
+            if (_streamEl) apiSettings.stream = _streamEl.checked;
             localStorage.setItem('panda_api_settings', JSON.stringify(apiSettings)); 
             document.getElementById('apiUrl').value = apiSettings.url; 
             if(alertMsg) alert('设置已保存！'); 
@@ -4398,35 +4409,100 @@ window.enterNovelMode = function() {
     if (_originalEnterNovelMode) _originalEnterNovelMode.apply(this, arguments);
 };
 
+// 线下叙事排版：把一条回复拆成旁白 / 动作 / 台词的沉浸式段落
+window.novelParagraphHtml = function(rawText, isMe) {
+    const esc = s => String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    let text = String(rawText || '')
+        .replace(/^\s*\d{1,2}"\s*$/gm, '')
+        .replace(/\[IMAGE:\s*[\s\S]*?(?:\]|$)/ig, '')
+        .replace(/\[状态心声[:：][\s\S]*?(?:\]|$)/ig, '')
+        .trim();
+    if (!text) return '';
+
+    // 引用类台词：中文/英文引号包裹的一整段，用彩色强调
+    const paragraphs = text.split(/\n+/).map(p => p.trim()).filter(Boolean);
+    return paragraphs.map(p => {
+        // 形如 [旁白: ...] 或（旁白）的独立叙述
+        const narrMatch = p.match(/^\[旁白[:：]\s*([\s\S]*?)(?:\]|$)/);
+        if (narrMatch) {
+            return `<div class="novel-para narr">${esc(narrMatch[1].trim())}</div>`;
+        }
+        // 纯台词行（整段被引号包住）
+        const quoteMatch = p.match(/^["“『「]([\s\S]*)["”』」]$/);
+        if (quoteMatch) {
+            return `<div class="novel-para"><span class="novel-dialogue">${esc(quoteMatch[1].trim())}</span></div>`;
+        }
+        // 普通段落里内嵌的引号台词也做高亮
+        const highlighted = esc(p).replace(/([“「『])([^”」』]{1,200})([”」』])/g,
+            (m, a, body, b) => `<span class="novel-dialogue">${a}${body}${b}</span>`);
+        return `<div class="novel-para">${highlighted.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>`;
+    }).join('');
+};
+
 function renderNovelContent() {
     // 🔥 镇压美化中心的“宽高霸王条款”，只保留它的粉色背景，强制收缩！
     if (!document.getElementById('anti-brick-css')) {
         document.head.insertAdjacentHTML('beforeend', `<style id="anti-brick-css">
-            #novelBox .msg-bubble {
-                width: fit-content !important;
-                height: auto !important;
-                min-width: 0 !important;
-                min-height: 0 !important;
-                max-width: 100% !important;
-                display: inline-block !important;
-                padding: 10px 16px !important;
-                line-height: 1.6 !important;
-                text-align: left !important;
-                box-sizing: border-box !important;
-                margin: 0 !important;
-                flex: none !important;
+            /* 沉浸式剧场：去掉气泡，改成小说式段落阅读排版 */
+            #appView #novelBox .msg-row {
+                display: flex !important;
+                align-items: flex-start !important;
+                gap: 10px !important;
+                margin-bottom: 24px !important;
+                flex-direction: row !important;
             }
+            #appView #novelBox .msg-row.me { flex-direction: row-reverse !important; }
+            #appView #novelBox .msg-ava {
+                width: 34px !important; height: 34px !important; border-radius: 50% !important;
+                object-fit: cover !important; flex-shrink: 0 !important; opacity: 0.92;
+            }
+            #appView #novelBox .novel-msg-body {
+                display: flex; flex-direction: column; min-width: 0;
+                max-width: calc(100% - 48px);
+            }
+            #appView #novelBox .msg-row.me .novel-msg-body { align-items: flex-end; }
+            #appView #novelBox .novel-msg-name {
+                font-size: 11px; letter-spacing: 0.14em; color: #a2977f;
+                margin-bottom: 6px; font-family: var(--sl-sans, system-ui, -apple-system, sans-serif);
+            }
+            /* 气泡壳完全透明，仅作为可点击/可多选的载体保留 */
+            #appView #novelBox .msg-bubble {
+                width: auto !important; height: auto !important;
+                min-width: 0 !important; min-height: 0 !important;
+                max-width: 100% !important; display: block !important;
+                padding: 0 !important; margin: 0 !important;
+                background: transparent !important; border: none !important;
+                box-shadow: none !important; border-radius: 0 !important;
+                line-height: 1.9 !important; text-align: left !important;
+                box-sizing: border-box !important; flex: none !important;
+            }
+            /* 正文：衬线体 + 首行缩进 + 大行距，接近互动小说阅读感 */
+            #appView #novelBox .novel-para {
+                font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif !important;
+                font-size: 16px !important; line-height: 1.98 !important; letter-spacing: 0.015em !important;
+                color: #3a3733; text-indent: 2em; text-align: justify;
+                margin: 0 0 0.6em !important; word-break: break-word;
+            }
+            #appView #novelBox .novel-para:last-child { margin-bottom: 0 !important; }
+            #appView #novelBox .novel-para.narr {
+                text-indent: 0; text-align: center; font-style: italic;
+                color: #948a80; font-size: 14px !important; margin: 0.2em 1em 0.9em !important;
+            }
+            #appView #novelBox .msg-row.me .novel-para {
+                text-indent: 0; text-align: right; color: #6b6258; font-size: 15px !important;
+            }
+            /* 台词用彩色强调，旁白保持灰褐 */
+            #appView #novelBox .novel-dialogue { color: #b0576c; font-style: normal; }
+            #appView #novelBox .msg-row.me .novel-dialogue { color: #8a6a99; }
             /* 线下 CG 用整幅大图呈现，避免被气泡缩成缩略图 */
-            #novelBox .msg-bubble:has(.novel-cg-img) {
-                width: 100% !important;
-                max-width: min(100%, 720px) !important;
-                padding: 0 !important;
-                background: transparent !important;
-                border: none !important;
-                box-shadow: none !important;
-                border-radius: 0 !important;
+            #appView #novelBox .msg-bubble:has(.novel-cg-img) {
+                width: 100% !important; max-width: min(100%, 720px) !important;
+                padding: 0 !important; background: transparent !important;
+                border: none !important; box-shadow: none !important; border-radius: 0 !important;
             }
-            #novelBox .novel-cg-img {
+            #appView #novelBox .novel-cg-img {
                 width: 100% !important;
                 max-width: 100% !important;
                 height: auto !important;
@@ -4474,35 +4550,28 @@ function renderNovelContent() {
         let idx = item.originalIdx;
         
         if (msg.type === 'mind' || msg.sys) {
-            return `<div class="msg-row sys-row" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin:20px 0; display:flex; justify-content:center;"><span style="font-size:12px; color:#888; background:rgba(0,0,0,0.05); padding:4px 12px; border-radius:12px; max-width:100%; word-break:break-word;">${msg.content || msg.sys}</span></div>`;
+            return `<div class="msg-row sys-row" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin:18px 0; display:flex; justify-content:center;"><span style="font-size:12px; color:#9a9086; background:rgba(141,110,99,0.06); padding:4px 14px; border-radius:12px; max-width:100%; word-break:break-word;">${msg.content || msg.sys}</span></div>`;
         }
 
         const isMe = msg.side === 'me'; 
         let ava = isMe ? myAvatar : LetterFaces.avatar(s);
         let senderName = isMe ? userName : s.name;
         
-        let isSelf = (msg.side === 'me' || msg.role === 'user' || msg.isMe || msg.sender === 'user');
         let contentHtml = '';
         
         if (msg.type === 'img') {
             // 🖼️ 线下专属大画幅 CG 渲染
             contentHtml = `<img class="novel-cg-img" src="${msg.content}" loading="lazy" decoding="async" onclick="if(window.openGlobalGallery)window.openGlobalGallery(this.src)">`;
         } else {
-            let text = msg.content || msg.text || ''; 
-            let cleanText = text.replace(/^\s*\d{1,2}"\s*$/gm, '').replace(/\n\s*\n/g, '\n').trim();
-            contentHtml = cleanText.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-                .split('\n')
-                .filter(p => p.trim() !== '')
-                .map(p => `<div style="margin-bottom:8px; ${isSelf ? '' : 'text-indent:2em;'}">${p}</div>`)
-                .join('');
+            contentHtml = window.novelParagraphHtml(msg.content || msg.text || '', isMe);
         }
 
+        // 外层 msg-row / data-index / msg-bubble 全部保留：批量删除与点击菜单依赖它们。
         return `
-        <div class="msg-row ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}" style="margin-bottom: 20px; display: flex; align-items: flex-start; gap: 10px; flex-direction: ${isMe ? 'row-reverse' : 'row'};">
-            <img class="msg-ava" src="${ava}" onerror="LetterFaces.fallback(this,currentSessionId)" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex-shrink:0;">
-            <div style="display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'}; max-width: 80%;">
-                    <div style="font-size:12px; color:#888; margin-bottom:4px; padding:0 4px;">${senderName}</div>
-                <!-- 气泡主体，强制应用美化中心的最高权限皮肤 -->
+        <div class="msg-row ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}">
+            <img class="msg-ava" src="${ava}" onerror="LetterFaces.fallback(this,currentSessionId)">
+            <div class="novel-msg-body">
+                <div class="novel-msg-name">${senderName}</div>
                 <div class="msg-bubble ${isMe ? 'me ts-me-bubble ts-processed' : 'ts-other-bubble ts-processed'}" onclick="if(typeof openMsgOptions==='function') openMsgOptions(${idx}, this)">${contentHtml}</div>
             </div>
         </div>`;
@@ -9702,7 +9771,8 @@ window.renderMomentImgPreviews = function() {
         window.imgSettings = JSON.parse(localStorage.getItem('panda_img_settings'));
         if (!window.imgSettings || typeof window.imgSettings !== 'object') throw new Error();
     } catch(e) {
-        window.imgSettings = {"toggle":false,"url":"https://api.novelai.net","key":"","model":"nai-diffusion-3","size":"832x1216","posPrompt":defaultPos,"negPrompt":defaultNeg,"imgRef":""};
+        // 默认留空，避免未配置时把 NovelAI 当成全局生图模型误用。用户显式填 novelai.net 仍走 NovelAI 分支。
+        window.imgSettings = {"toggle":false,"url":"","key":"","model":"","size":"832x1216","posPrompt":defaultPos,"negPrompt":defaultNeg,"imgRef":""};
     }
 
     try {
@@ -10082,6 +10152,7 @@ window.renderSettings = function() {
 
     window.coreFetchImage = async function(url, key, model, size, prompt, negPrompt, statusEl, refImg) {
         url = (url || '').trim().replace(/\/+$/, ''); key = (key || '').trim();
+        size = (typeof size === 'string' && size.trim()) ? size.trim() : '832x1216';
         let w = parseInt(size.split('x')[0]) || 832; let h = parseInt(size.split('x')[1]) || 1216;
         let userNeg = negPrompt || "nsfw, lowres, bad anatomy";
 
@@ -10099,6 +10170,12 @@ window.renderSettings = function() {
             try { res = await fetch(finalEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); } 
             catch (err) { res = await fetch('https://corsproxy.io/?' + encodeURIComponent(finalEndpoint), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); }
             if (!res.ok) throw new Error(`服务器拒绝(${res.status})`);
+            const _naiType = res.headers?.get?.('content-type') || '';
+            if (/application\/json/i.test(_naiType)) {
+                let detail = '';
+                try { const j = await res.json(); detail = j?.message || j?.error?.message || ''; } catch(_) {}
+                throw new Error(`NovelAI 返回错误${detail ? '：' + detail : ''}`);
+            }
             const arrayBuffer = await res.arrayBuffer();
             if (!window.JSZip) { await new Promise((resolve) => { const script = document.createElement('script'); script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; script.onload = resolve; document.head.appendChild(script); }); }
             try { const zip = await JSZip.loadAsync(arrayBuffer); const firstFilename = Object.keys(zip.files)[0]; const base64Data = await zip.files[firstFilename].async("base64"); return "data:image/png;base64," + base64Data; } 
@@ -10126,8 +10203,18 @@ window.renderSettings = function() {
             }
             if(!url.endsWith('/images/generations')) url += url.endsWith('/v1') ? '/images/generations' : '/v1/images/generations';
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify({ model: model, prompt: prompt, n: 1, size: size }) });
-            const data = await res.json(); if (data.error) throw new Error(data.error.message);
-            let imgUrl = data.data[0].url || data.data[0].b64_json; if (data.data[0].b64_json && !imgUrl.startsWith('http')) imgUrl = "data:image/png;base64," + data.data[0].b64_json; return imgUrl;
+            if (!res.ok) {
+                let detail = '';
+                try { const e = await res.clone().json(); detail = e?.error?.message || e?.message || ''; } catch(_) {}
+                throw new Error(`生图服务器拒绝(${res.status})${detail ? '：' + detail : ''}`);
+            }
+            const data = await res.json(); if (data.error) throw new Error(data.error.message || '生图接口返回错误');
+            const first = data.data && data.data[0];
+            if (!first) throw new Error('生图接口没有返回图片，请检查模型是否为生图模型');
+            let imgUrl = first.url || first.b64_json;
+            if (!imgUrl) throw new Error('生图接口返回内容缺少图片数据');
+            if (first.b64_json && !String(imgUrl).startsWith('http')) imgUrl = "data:image/png;base64," + first.b64_json;
+            return imgUrl;
         }
     };
 
@@ -13649,6 +13736,21 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
         let imgSet = JSON.parse(localStorage.getItem('panda_img_settings')||'{}');
         if (!imgSet.toggle) return; 
 
+        // 没配好全局生图时明确提示，避免拿空值/默认值去请求而报晦涩错误
+        const _missing = [];
+        if (!imgSet.url) _missing.push('API 地址');
+        if (!imgSet.key) _missing.push('API 密钥');
+        if (!imgSet.model) _missing.push('生图模型');
+        if (_missing.length) {
+            const sName0 = specificSender || session.name;
+            window.pushMsg({targetSessionId: session.id, mode: scope.mode, side: 'other', type: 'text',
+                content: `(画面生成失败: 全局生图还没配好，缺少 ${_missing.join('、')}。请到【设置 → 全局视觉生图引擎】填写后再试。)`,
+                senderName: sName0});
+            if (typeof window.saveSessions === 'function') window.saveSessions();
+            ChatLog.refresh(session, scope.mode);
+            return;
+        }
+
        
 
         let sName = specificSender; 
@@ -15199,15 +15301,85 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             let endpoint = apiSet.url ? apiSet.url.trim().replace(/\/+$/, '') : 'https://api.deepseek.com';
             if (!endpoint.includes('/chat/completions')) endpoint += endpoint.endsWith('/v1') ? '/chat/completions' : '/v1/chat/completions';
 
+            const useStream = apiSet.stream !== false && reqMode === 'novel';
+            let replyText = '';
+            let streamPreview = null;
+            const stripForPreview = t => String(t || '')
+                .replace(/\[IMAGE:\s*[\s\S]*?(?:\]|$)/ig, '')
+                .replace(/\[状态心声[:：][\s\S]*?(?:\]|$)/ig, '')
+                .trim();
+            const removePreview = () => { try { streamPreview?.remove(); } catch(_) {} streamPreview = null; };
+
             const res = await fetch(endpoint, { 
                 method: 'POST', chatScope: scope,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiSet.key}` }, 
-                body: JSON.stringify({ model: apiSet.model, messages: messages, temperature: 0.9 }) 
+                body: JSON.stringify({ model: apiSet.model, messages: messages, temperature: 0.9, stream: useStream }) 
             });
-            const data = await res.json();
-            if (!scope.valid()) return;
-            if (data.error) throw new Error(data.error.message);
-            let replyText = data.choices[0].message.content;
+            if (!res.ok) {
+                let detail = '';
+                try { const err = await res.json(); detail = err?.error?.message || err?.message || ''; } catch(_) {}
+                throw new Error(`HTTP ${res.status}${detail ? '：' + detail : ''}`);
+            }
+            const _ct = res.headers?.get?.('content-type') || '';
+            if (useStream && res.body?.getReader && !/application\/json/i.test(_ct)) {
+                // 边生成边落到剧场底部，读完再移除预览，交给原有解析推入正式消息
+                const _box = document.getElementById('novelBox');
+                if (_box) {
+                    streamPreview = document.createElement('div');
+                    streamPreview.className = 'msg-row other novel-stream-row';
+                    streamPreview.innerHTML = `<img class="msg-ava" src="${LetterFaces.avatar(s)}"><div class="novel-msg-body"><div class="novel-msg-name">${escapeHtml(s.name)}</div><div class="msg-bubble other"><div class="novel-para" data-stream></div></div></div>`;
+                    _box.appendChild(streamPreview);
+                }
+                const _textEl = streamPreview?.querySelector('[data-stream]');
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                const handleLine = line => {
+                    line = line.trim();
+                    if (!line || line.startsWith(':')) return;
+                    if (line.startsWith('data:')) line = line.slice(5).trim();
+                    if (!line || line === '[DONE]') return;
+                    try {
+                        const json = JSON.parse(line);
+                        const choice = json.choices?.[0];
+                        const piece = choice?.delta?.content ?? choice?.message?.content ?? '';
+                        if (piece) {
+                            replyText += piece;
+                            if (_textEl) {
+                                _textEl.textContent = stripForPreview(replyText);
+                                if (_box) _box.scrollTop = _box.scrollHeight;
+                            }
+                        }
+                    } catch(_) {}
+                };
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    let nl;
+                    while ((nl = buffer.indexOf('\n')) >= 0) {
+                        handleLine(buffer.slice(0, nl));
+                        buffer = buffer.slice(nl + 1);
+                    }
+                }
+                buffer += decoder.decode();
+                if (buffer.trim()) handleLine(buffer);
+                removePreview();
+                if (!scope.valid()) return;
+                // 兼容把 SSE 标成 text/plain 或直接回 JSON 的接口
+                if (!replyText.trim()) {
+                    const _raw = await res.clone().text().catch(() => '');
+                    try {
+                        const j = JSON.parse(_raw);
+                        replyText = j.choices?.[0]?.message?.content || '';
+                    } catch(_) {}
+                }
+            } else {
+                const data = await res.json();
+                if (!scope.valid()) return;
+                if (data.error) throw new Error(data.error.message);
+                replyText = data.choices?.[0]?.message?.content || '';
+            }
 
             if (!replyText || !replyText.trim()) return;
             // 💥 强力清洗器：洗刷大模型照猫画虎模仿的历史记录标签，转化为标准指令
@@ -15434,10 +15606,12 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
             }
 
         } catch(e) { 
+            document.querySelectorAll('#novelBox .novel-stream-row').forEach(n => n.remove());
             if (!scope.valid()) return;
             console.error(e);
             window.pushMsg({targetSessionId: s.id, side:'other', type:'text', content: `(连接中断: ${e.message})`, fail:true, mode: reqMode}); 
         } finally {
+            document.querySelectorAll('#novelBox .novel-stream-row').forEach(n => n.remove());
             if (header?.isConnected && header.pendingReply === scope && scope.visible()) {
                 delete header.pendingReply;
                 header.innerText = reqMode === 'novel' ? '沉浸剧场' :
