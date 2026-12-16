@@ -9741,7 +9741,7 @@ window.renderMomentImgPreviews = function() {
         window.ttsPresets = [];
     }
 
-    window.saveImgPresets = function() { try { localStorage.setItem('panda_img_presets', JSON.stringify(window.imgPresets || [])); } catch(e) { alert('预设图片数据太大，保存失败，请清除参考图后再试'); } };
+    window.saveImgPresets = function() { localStorage.setItem('panda_img_presets', JSON.stringify(window.imgPresets || [])); };
     window.saveTtsPresets = function() { try { localStorage.setItem('panda_tts_presets', JSON.stringify(window.ttsPresets || [])); } catch(e) { alert('预设保存失败'); } };
 
     const presetMatchesSettings = function(preset, settings) {
@@ -9759,7 +9759,7 @@ window.renderMomentImgPreviews = function() {
         const name = window.pandaPrompt ? await window.pandaPrompt('给这个生图预设起个名字：', '生图预设 ' + (window.imgPresets.length + 1)) : prompt('给这个生图预设起个名字：', '生图预设 ' + (window.imgPresets.length + 1));
         if (!name) return;
         window.imgPresets.push({ name: name, ...JSON.parse(JSON.stringify(window.imgSettings)) });
-        window.saveImgPresets();
+        try { window.saveImgPresets(); } catch(e) { window.imgPresets.pop(); return alert('预设图片数据太大，保存失败，请清除参考图后再试'); }
         if (typeof window.renderSettings === 'function') window.renderSettings();
         alert('生图预设已保存！');
     };
@@ -9769,6 +9769,13 @@ window.renderMomentImgPreviews = function() {
         delete next.name;
         localStorage.setItem('panda_img_settings', JSON.stringify(next));
         window.imgSettings = next;
+        for (const [field, id] of Object.entries({url:'imgUrl',key:'imgKey',model:'imgModelInput',size:'imgSizeSel',posPrompt:'imgPosPrompt',negPrompt:'imgNegPrompt',imgRef:'imgRefData'})) {
+            const el = document.getElementById(id);
+            if (el?.tagName === 'SELECT' && next[field] && !Array.from(el.options).some(o => o.value === next[field])) el.add(new Option(next[field], next[field]));
+            if (el) el.value = next[field] ?? '';
+        }
+        const toggle = document.getElementById('imgToggle');
+        if (toggle) toggle.checked = !!next.toggle;
         window.dispatchEvent(new Event('panda-api-config'));
     };
     window.loadImgPreset = function(i) {
@@ -9789,7 +9796,7 @@ window.renderMomentImgPreviews = function() {
         const isOk = window.pandaConfirm ? await window.pandaConfirm(`确定删除生图预设「${p.name}」吗？`) : confirm('确定删除这个预设吗？');
         if (!isOk) return;
         window.imgPresets.splice(idx, 1);
-        window.saveImgPresets();
+        try { window.saveImgPresets(); } catch(e) { window.imgPresets.splice(idx, 0, p); return alert('预设保存失败'); }
         if (typeof window.renderSettings === 'function') window.renderSettings();
         alert('预设已删除');
     };
@@ -10114,11 +10121,52 @@ window.renderSettings = function() {
         } catch(e) { return null; }
     };
 
+    window.imageErrorText = function(error, key = '') {
+        let text = String(error?.message || error || '生图请求失败');
+        if (key) text = text.split(key).join('[已隐藏]').split(encodeURIComponent(key)).join('[已隐藏]');
+        return text.replace(/Bearer\s+[^\s,;"'<>]+/gi, 'Bearer [已隐藏]').replace(/([?&](?:key|token|api_key|access_token)=)[^\s&#"'<>]+/gi, '$1[已隐藏]').slice(0, 1000);
+    };
     window.coreFetchImage = async function(url, key, model, size, prompt, negPrompt, statusEl, refImg, options = {}) {
+        const controller = new AbortController();
+        const abort = () => controller.abort(options.signal.reason);
+        if (options.signal?.aborted) abort();
+        else options.signal?.addEventListener('abort', abort, { once: true });
+        const timer = setTimeout(() => controller.abort(new DOMException('生图请求超时，请稍后重试', 'TimeoutError')), options.timeoutMs ?? 120000);
+        const signal = controller.signal;
+        const bounded = promise => new Promise((resolve, reject) => {
+            const stop = () => reject(signal.reason);
+            if (signal.aborted) stop();
+            else signal.addEventListener('abort', stop, { once: true });
+            Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+        });
         const fetch = (endpoint, init) => {
-            options.signal?.throwIfAborted();
-            return (options.fetch || window.fetch).call(window, endpoint, { ...init, signal: options.signal });
+            signal.throwIfAborted();
+            return bounded((options.fetch || window.fetch).call(window, endpoint, { ...init, signal }));
         };
+        const readImage = async res => {
+            const text = await bounded(res.text());
+            let data;
+            try { data = JSON.parse(text); } catch (_) {
+                throw new Error(`生图接口响应格式错误 (HTTP ${res.status})：${text.slice(0, 500) || '空响应'}`);
+            }
+            const detail = data.error?.message || data.error || data.message;
+            if (!res.ok || data.error) throw new Error(`生图服务器拒绝 (HTTP ${res.status})${detail ? '：' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''}`);
+            const first = data.data?.[0];
+            const message = data.choices?.[0]?.message;
+            let image = first?.url;
+            if (!image && first?.b64_json) image = /^data:image\//i.test(first.b64_json) ? first.b64_json : 'data:image/png;base64,' + first.b64_json;
+            const parts = [...(Array.isArray(message?.content) ? message.content : []), ...(message?.images || []), ...(data.candidates?.[0]?.content?.parts || [])];
+            for (const part of parts) {
+                const inline = part.inlineData || part.inline_data;
+                image ||= part.image_url?.url || (typeof part.image_url === 'string' ? part.image_url : '') || (inline?.data ? `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}` : '');
+            }
+            const content = typeof message?.content === 'string' ? message.content : parts.map(p => p.text || '').join('\n');
+            image ||= content.match(/data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+/i)?.[0] || content.match(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/)?.[1];
+            if (!image) throw new Error('生图接口没有返回图片' + (content || message?.refusal ? '：' + (content || message.refusal) : '，请检查模型与接口配置'));
+            if (typeof image !== 'string' || !/^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,|blob:)/i.test(image)) throw new Error('生图接口返回了不支持的图片格式');
+            return image;
+        };
+        try {
         url = (url || '').trim().replace(/\/+$/, ''); key = (key || '').trim();
         size = (typeof size === 'string' && size.trim()) ? size.trim() : '832x1216';
         let w = parseInt(size.split('x')[0]) || 832; let h = parseInt(size.split('x')[1]) || 1216;
@@ -10135,24 +10183,31 @@ window.renderSettings = function() {
             }
             const naiPayload = { input: prompt, model: model || "nai-diffusion-3", action: "generate", parameters: parameters };
             let res;
-            try { res = await fetch(finalEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); } 
-            catch (err) { if (options.signal) throw err; res = await fetch('https://corsproxy.io/?' + encodeURIComponent(finalEndpoint), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) }); }
-            if (!res.ok) throw new Error(`服务器拒绝(${res.status})`);
+            res = await fetch(finalEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify(naiPayload) });
+            if (!res.ok) return await readImage(res);
             const _naiType = res.headers?.get?.('content-type') || '';
             if (/application\/json/i.test(_naiType)) {
                 let detail = '';
-                try { const j = await res.json(); detail = j?.message || j?.error?.message || ''; } catch(_) {}
+                const j = JSON.parse(await bounded(res.text())); detail = j?.message || j?.error?.message || j?.error || '';
                 throw new Error(`NovelAI 返回错误${detail ? '：' + detail : ''}`);
             }
-            const arrayBuffer = await res.arrayBuffer();
-            if (!window.JSZip) { await new Promise((resolve) => { const script = document.createElement('script'); script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; script.onload = resolve; document.head.appendChild(script); }); }
-            try { const zip = await JSZip.loadAsync(arrayBuffer); const firstFilename = Object.keys(zip.files)[0]; const base64Data = await zip.files[firstFilename].async("base64"); return "data:image/png;base64," + base64Data; } 
-            catch(err) { const blob = new Blob([arrayBuffer], { type: 'image/png' }); return URL.createObjectURL(blob); }
+            const arrayBuffer = await bounded(res.arrayBuffer());
+            if (/^image\/(png|jpeg|webp|gif)/i.test(_naiType)) return URL.createObjectURL(new Blob([arrayBuffer], { type: _naiType }));
+            if (!window.JSZip) { await bounded(new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; script.onload = resolve; script.onerror = () => reject(new Error('图片解压组件加载失败')); document.head.appendChild(script); })); }
+            const zip = await bounded(JSZip.loadAsync(arrayBuffer));
+            const file = Object.values(zip.files).find(f => !f.dir && /\.(png|jpe?g|webp|gif)$/i.test(f.name));
+            if (!file) throw new Error('生图压缩包没有图片');
+            const base64Data = await bounded(file.async('base64'));
+            return 'data:image/' + (/\.jpe?g$/i.test(file.name) ? 'jpeg' : file.name.split('.').pop().toLowerCase()) + ';base64,' + base64Data;
         } else {
+            if (url.endsWith('/chat/completions')) {
+                const content = refImg ? [{type:'text',text:prompt},{type:'image_url',image_url:{url:refImg}}] : prompt;
+                return await readImage(await fetch(url, {method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'user',content}],stream:false})}));
+            }
             if (refImg && refImg.indexOf('data:image') === 0) {
                 const blob = window.dataUrlToBlob(refImg);
                 if (blob) {
-                    let editUrl = url.endsWith('/images/generations') ? url.replace(/\/images\/generations$/, '/images/edits') : (url.endsWith('/v1') ? url + '/images/edits' : url + '/v1/images/edits');
+                    let editUrl = /\/images\/(generations|edits)$/.test(url) ? url.replace(/\/images\/(generations|edits)$/, '/images/edits') : (url.endsWith('/v1') ? url + '/images/edits' : url + '/v1/images/edits');
                     const fd = new FormData();
                     fd.append('image', blob, 'ref.png');
                     fd.append('prompt', prompt);
@@ -10160,30 +10215,17 @@ window.renderSettings = function() {
                     fd.append('size', size);
                     fd.append('n', '1');
                     let res;
-                    try { res = await fetch(editUrl, { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd }); }
-                    catch (err) { if (options.signal) throw err; res = await fetch('https://corsproxy.io/?' + encodeURIComponent(editUrl), { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd }); }
-                    const data = await res.json(); if (data.error) throw new Error(data.error.message);
-                    let imgUrl = data.data && data.data[0] && (data.data[0].url || data.data[0].b64_json);
-                    if (!imgUrl) throw new Error('图片编辑接口未返回结果，该接口可能需要 gpt-image-1 或 dall-e-2 模型');
-                    if (imgUrl.indexOf('data:') !== 0 && !/^https?:/.test(imgUrl)) imgUrl = "data:image/png;base64," + imgUrl;
-                    return imgUrl;
+                    res = await fetch(editUrl, { method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: fd });
+                    return await readImage(res);
                 }
             }
             if(!url.endsWith('/images/generations')) url += url.endsWith('/v1') ? '/images/generations' : '/v1/images/generations';
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` }, body: JSON.stringify({ model: model, prompt: prompt, n: 1, size: size }) });
-            if (!res.ok) {
-                let detail = '';
-                try { const e = await res.clone().json(); detail = e?.error?.message || e?.message || ''; } catch(_) {}
-                throw new Error(`生图服务器拒绝(${res.status})${detail ? '：' + detail : ''}`);
-            }
-            const data = await res.json(); if (data.error) throw new Error(data.error.message || '生图接口返回错误');
-            const first = data.data && data.data[0];
-            if (!first) throw new Error('生图接口没有返回图片，请检查模型是否为生图模型');
-            let imgUrl = first.url || first.b64_json;
-            if (!imgUrl) throw new Error('生图接口返回内容缺少图片数据');
-            if (first.b64_json && !String(imgUrl).startsWith('http')) imgUrl = "data:image/png;base64," + first.b64_json;
-            return imgUrl;
+            return await readImage(res);
         }
+        } catch (error) {
+            const safe = new Error(window.imageErrorText(error, key)); safe.name = error.name; throw safe;
+        } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); }
     };
 
     // 通用流式对话：优先读取 SSE，接口不支持流式时自动回落为普通 JSON。
@@ -10314,7 +10356,7 @@ window.renderSettings = function() {
         if (btn) { btn.innerHTML = '画图中...'; btn.disabled = true; }
         resBox.style.display = 'block'; preview.style.display = 'none'; status.innerHTML = `正在请求...`;
         try { const imgData = await window.coreFetchImage(url, key, model, size, posPrompt, negPrompt, status, refImg); status.innerHTML = '<span style="color:#2E7D32;font-weight:bold;">✅ 出图啦！点击可下载！</span>'; preview.src = imgData; preview.style.display = 'block'; window.saveAllEngines(); } 
-        catch (e) { status.innerHTML = `<span style="color:#D32F2F;">❌ 失败：${e.message}</span>`; } finally { if (btn) { btn.innerHTML = '测试画风'; btn.disabled = false; } }
+        catch (e) { status.textContent = '失败：' + window.imageErrorText(e, key); status.style.color = '#D32F2F'; } finally { if (btn) { btn.innerHTML = '测试画风'; btn.disabled = false; } }
     };
     // === 自动获取音色列表 ===
     window.fetchTTSVoices = async function() {
@@ -13743,8 +13785,7 @@ body.dark-mode .f-pm-input { background: #2c2c2e; border-color: #444; color: #ee
             if (!scope.valid() || !session.history.includes(pending)) return;
             Object.assign(pending, {type: 'img', content: imgUrl});
         } catch(e) {
-            let errorHint = e.message;
-            if(errorHint.includes('401')) errorHint = "401 密钥未授权！请检查生图 API Key。";
+            let errorHint = window.imageErrorText(e, imgSet.key);
             
             if (!scope.valid() || !session.history.includes(pending)) return;
             pending.content = `(画面生成失败: ${errorHint} )`;
@@ -29193,6 +29234,7 @@ window.renderSettings = function() {
     const report = text => { $('result').textContent = text; };
     function clearPreview() {
         const img = $('preview');
+        img.onload = img.onerror = null;
         if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
         img.removeAttribute('src'); img.hidden = true;
     }
@@ -29306,13 +29348,26 @@ window.renderSettings = function() {
                 if (typeof result !== 'string' || !result.trim()) throw new Error('format');
                 if (type === 'image') {
                     if (!/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,|blob:)/i.test(result)) throw new Error('format');
-                    $('preview').src = result; $('preview').hidden = false;
+                    const img = $('preview');
+                    await new Promise((resolve, reject) => {
+                        const stop = () => finish(new Error('图片加载已取消'));
+                        const finish = error => {
+                            img.onload = img.onerror = null;
+                            signal.removeEventListener('abort', stop);
+                            error ? reject(error) : resolve();
+                        };
+                        img.onload = () => finish();
+                        img.onerror = () => finish(new Error('图片已返回，但图片加载失败，请检查图片地址有效期或网络连接。'));
+                        signal.addEventListener('abort', stop, {once:true});
+                        img.src = result; img.hidden = false;
+                    });
+                    if (!valid()) return;
                 }
                 const text = type === 'chat' ? (cfg.key ? result.split(cfg.key).join('[已隐藏]') : result) : '图片已生成';
                 report(text + '\n耗时 ' + ((performance.now() - started) / 1000).toFixed(1) + ' 秒');
             }
         } catch (error) {
-            if (valid()) report(/^HTTP \d{3}$/.test(error.message) ? error.message + '：请检查配置或服务状态。' : '请求失败或响应格式不支持，请检查服务配置。模型名称也可手工输入。');
+            if (valid()) { clearPreview(); report(error.message === 'format' ? '响应格式不支持，请检查服务配置。' : window.imageErrorText(error, cfg.key)); }
         } finally {
             clearTimeout(token.timer);
             if (active === token) { active = null; $('cancel').disabled = true; $('models').disabled = false; $('test').disabled = false; }

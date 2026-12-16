@@ -108,6 +108,7 @@ test('floating: image cost confirmation, core transport and cancellation', async
   assert.equal(f.$('#api-preview').hidden,false);
   assert.match(f.requests.at(-1).u,/images\/generations$/);
   assert.equal(JSON.parse(f.requests.at(-1).body).model,'paint');
+  f.$('#api-preview').dispatchEvent(new f.w.Event('load')); await f.wait(10);
   f.w.network=()=>new Promise(()=>{});
   f.$('#api-test').click(); f.$('#api-cancel').click();
   assert.equal(f.requests.at(-1).signal.aborted,true);
