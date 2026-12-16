@@ -88,10 +88,33 @@ test('角色默认头像跨页面一致，10款可选，取消和完成行为独
   const chosen=$('#charAvatarPrev').src;
   w.saveCharSettings();assert.equal(a.avatar,chosen);
   assert.equal($('#chatBox .msg-ava').src,chosen);
-  w.enterNovelMode(); assert.equal($('#novelBox .msg-ava'),null);
+  w.enterNovelMode(); assert.equal($('#novelBox .novel-entry:not(.me) img'),null);
   assert.equal($('.sk-scene-inner img').src,chosen);
   assert.equal($('#novelBox .novel-prose').textContent,'见面');
   assert.equal(b.avatar,'https://test.invalid/portrait.jpg');
+});
+
+test('剧场玩家头像优先马甲、其次本人、最后 player，回复按钮实际调用',async t=>{
+  const {w,$,enter,api,wait,requests}=await open(t);
+  const a=role('A',[msg('玩家正文','novel','me'),msg('角色正文','novel','other')]);
+  a.userPersonaId='persona';w.sessions=[a];
+  w.localStorage.setItem('panda_persona',JSON.stringify([{id:'persona',avatar:'https://test.invalid/persona.png'}]));
+  w.mySettings.avatar='https://test.invalid/me.png';
+  enter('A');w.enterNovelMode();
+  assert.equal($('#novelBox .novel-player-avatar').src,'https://test.invalid/persona.png');
+  w.localStorage.setItem('panda_persona','[]');w.renderNovelContent();
+  assert.equal($('#novelBox .novel-player-avatar').src,'https://test.invalid/me.png');
+  w.mySettings.avatar='';w.renderNovelContent();
+  assert.equal($('#novelBox .novel-player-avatar').src,w.eval("LetterFaces.get('', 'player')"));
+  const avatar=$('#novelBox .novel-player-avatar');avatar.src='https://test.invalid/broken';avatar.dispatchEvent(new w.Event('error'));
+  assert.equal(avatar.src,w.eval("LetterFaces.get('', 'player')"));
+  assert.equal($('#novelBox .novel-entry:not(.me) img'),null);
+  assert.equal($('.novel-advance').textContent,'回复');
+  assert.equal($('button[onclick="sendNovelMsg()"]').textContent,'发送');
+  api();$('.novel-advance').click();
+  for(let i=0;i<100&&!a.history.some(m=>m.content==='离线模拟回复');i++)await wait(20);
+  assert.ok(requests.some(r=>r.u.includes('/chat/completions')));
+  assert.ok(a.history.some(m=>m.content==='离线模拟回复'));
 });
 
 test('网页开机可跳过，系统清单使用本地图标与正确尺寸的 PNG',async t=>{

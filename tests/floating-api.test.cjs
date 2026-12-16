@@ -163,3 +163,21 @@ test('floating: drag clamps bounds, saves position and suppresses click',async t
   ball.onpointerdown({button:0,pointerId:2,clientX:20,clientY:20});ball.onpointerup();ball.click();
   assert.equal(f.$('#api-panel').hidden,false);
 });
+
+test('floating: visible input bars constrain default and dragged positions across page changes',async t=>{
+  const f=await setup(t), ball=f.$('#api-float');
+  f.$('#api-close').click();
+  for(const className of ['novel-input-bar','input-bar']) {
+    f.$('#appView').innerHTML=`<div class="${className}"></div>`;
+    const bar=f.$('.'+className);
+    bar.getBoundingClientRect=()=>({width:390,height:80,top:300,bottom:380});
+    await f.wait(40);
+    assert.ok(parseFloat(ball.style.top)+52<=288);
+    ball.onpointerdown({button:0,pointerId:1,clientX:20,clientY:20});
+    ball.onpointermove({pointerId:1,clientX:300,clientY:3000});ball.onpointerup();
+    assert.equal(JSON.parse(f.w.localStorage.getItem('panda_api_float_position')).y,236);
+    bar.getBoundingClientRect=()=>({width:390,height:180,top:200,bottom:380});
+    bar.style.height='180px';await f.wait(40);
+    assert.equal(parseFloat(ball.style.top),136);
+  }
+});

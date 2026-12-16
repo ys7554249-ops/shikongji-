@@ -25,7 +25,9 @@ console.log('1) 线下渲染行与真实索引');
 window.enterNovelMode();
 const rows = [...document.querySelectorAll('#novelBox .msg-row')];
 ok('行数=5 (3条剧情文本+1撤回+1心声)', rows.length === 5, rows.length);
-ok('线下正文无头像、姓名和气泡DOM', !document.querySelector('#novelBox :is(.msg-ava,.novel-msg-name,.msg-bubble,.ts-me-bubble,.ts-other-bubble)'));
+ok('角色正文无头像', !document.querySelector('#novelBox .novel-entry:not(.me) img'));
+ok('玩家正文保留头像', document.querySelectorAll('#novelBox .me .novel-player-avatar').length === 1);
+ok('线下正文无姓名和气泡DOM', !document.querySelector('#novelBox :is(.novel-msg-name,.msg-bubble,.ts-me-bubble,.ts-other-bubble)'));
 ok('三条正文使用 novel-entry / novel-prose', document.querySelectorAll('#novelBox .novel-entry > .novel-prose').length === 3);
 ok('data-index 与 history 下标一致', JSON.stringify(rows.map(r => r.getAttribute('data-index'))) === JSON.stringify(['1', '2', '3', '4', '5']),
   rows.map(r => r.getAttribute('data-index')));

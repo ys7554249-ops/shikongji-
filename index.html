@@ -675,7 +675,7 @@ button, input, textarea, select, label, a,
         .novel-narrative { text-align: center; color: #795548; margin: 30px 10%; font-size: 16px; font-style: italic; background: rgba(141, 110, 99, 0.05); padding: 12px 20px; border-radius: 8px; border-left: 3px solid #8D6E63; }
         
         /* 悬浮胶囊输入栏 - 修复：增加底部Padding防止被系统HomeBar遮挡 */
-        .novel-input-bar { background: white; display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-shrink: 0; position: relative; z-index: 10; font-family: system-ui, sans-serif; }
+        .novel-input-bar { background: white; display: flex; align-items: center; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); flex-shrink: 0; position: relative; z-index: 10; font-family: system-ui, sans-serif; }
         .novel-input-bar button{border:0;background:transparent;color:#303644;font-size:15px;cursor:pointer;padding:0;min-height:36px;flex:none}
         .novel-input-bar .novel-advance{border-radius:22px;background:#deedff;color:#365575;padding:0 16px}
         .novel-input-bar .novel-plus{font-size:26px;width:30px}
@@ -1154,7 +1154,7 @@ html body .home-bar{background-color:var(--sl-decor)!important;opacity:.65}
 #app .mySwiper .swiper-slide{touch-action:pan-y!important}
 #app .swiper-pagination-bullets{bottom:0!important;line-height:10px;pointer-events:auto}
 #app .swiper-pagination-bullet{width:5px;height:5px}
-#appView .novel-input-bar{padding-bottom:max(18px,env(safe-area-inset-bottom))!important}
+#appView .novel-input-bar{padding-bottom:calc(18px + env(safe-area-inset-bottom))!important}
 #appView .input-bar{padding-bottom:max(15px,env(safe-area-inset-bottom))!important}
 @media(display-mode:standalone){.home-bar-area .home-bar{width:58px!important;height:3px!important;opacity:.4}}
 @media(prefers-reduced-motion:reduce){#app *,#appView *,#pandaBoot{transition-duration:0s!important;animation-duration:0s!important}}
@@ -4375,7 +4375,7 @@ else if (weChatTab === 'discover') {
                         <button class="novel-plus" onclick="openSceneManager()" aria-label="添加场景与文风">+</button>
                         <textarea class="novel-input" id="novelIn" placeholder="说点什么..." rows="1" oninput="this.style.height='36px'; this.style.height=Math.min(this.scrollHeight,80)+'px';" onkeydown="if(event.key==='Enter' && !event.isComposing && !event.shiftKey){event.preventDefault();sendNovelMsg();}"></textarea>
                         <button onclick="sendNovelMsg()">发送</button>
-                        <button class="novel-advance" onclick="triggerCharReply()">推进</button>
+                        <button class="novel-advance" onclick="triggerCharReply()">回复</button>
                     </div>
                 </div>`;
             renderNovelContent();
@@ -4436,6 +4436,9 @@ function renderNovelContent() {
     if (!document.getElementById('novel-prose-css')) {
         document.head.insertAdjacentHTML('beforeend', `<style id="novel-prose-css">
             #novelBox .novel-entry { display: block; margin: 0 0 16px; min-width: 0; }
+            #novelBox .novel-entry.me { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+            #novelBox .novel-entry.me > .novel-prose { flex: 1; min-width: 0; }
+            #novelBox .novel-player-avatar { width: 36px; height: 36px; flex: 0 0 36px; object-fit: cover; border-radius: 50%; }
             #novelBox .novel-prose { width: 100%; color: #374151; font-size: 17px; line-height: 1.8; text-align: left; text-indent: 0; font-style: normal; overflow-wrap: anywhere; }
             /* Keep reading typography independent of the global theme font. */
             #novelBox .novel-prose, #novelBox .novel-prose * { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
@@ -4493,6 +4496,7 @@ function renderNovelContent() {
         return `
         <div class="msg-row novel-entry ${isMe ? 'me' : ''}" data-mid="${ChatLog.id(msg)}" data-index="${idx}">
             <div class="novel-prose" onclick="openMsgOptions(${idx}, this)">${contentHtml}</div>
+            ${isMe ? `<img class="novel-player-avatar" src="${escapeHtml(LetterFaces.get(window.getPersonaOf(s)?.avatar || window.mySettings?.avatar, 'player'))}" alt="玩家头像" onerror="LetterFaces.fallback(this,'player')">` : ''}
         </div>`;
 
     }).join(''); 
@@ -29326,7 +29330,13 @@ window.renderSettings = function() {
         const style = getComputedStyle(ball), safe = edge => parseFloat(style.getPropertyValue('--safe-' + edge)) || 0;
         const left = (v?.offsetLeft || 0) + 12 + safe('left'), top = (v?.offsetTop || 0) + 12 + safe('top');
         const right = (v?.offsetLeft || 0) + (v?.width || innerWidth) - 64 - safe('right');
-        const bottom = (v?.offsetTop || 0) + (v?.height || innerHeight) - 76 - safe('bottom');
+        let bottom = (v?.offsetTop || 0) + (v?.height || innerHeight) - 76 - safe('bottom');
+        for (const bar of inputBars) {
+            const rect = bar.getBoundingClientRect();
+            if (rect.width && rect.height && rect.bottom > top && rect.top < (v?.offsetTop || 0) + (v?.height || innerHeight) && getComputedStyle(bar).visibility !== 'hidden') {
+                bottom = Math.min(bottom, rect.top - 52 - 12);
+            }
+        }
         position = { x: Math.max(left, Math.min(Number.isFinite(x) ? x : right, right)), y: Math.max(top, Math.min(Number.isFinite(y) ? y : bottom, bottom)) };
         ball.style.left = position.x + 'px'; ball.style.top = position.y + 'px';
     }
@@ -29348,7 +29358,34 @@ window.renderSettings = function() {
     };
     ball.onpointerup = endDrag; ball.onpointercancel = endDrag;
     ball.onkeydown = () => { suppressClick = false; };
-    window.addEventListener('resize', () => place()); window.visualViewport?.addEventListener('resize', () => place());
+    let inputBars = [], layoutFrame;
+    const view = document.getElementById('appView');
+    const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(schedulePlace) : null;
+    function schedulePlace() {
+        if (layoutFrame) return;
+        layoutFrame = requestAnimationFrame(() => {
+            layoutFrame = null;
+            const next = Array.from(view.querySelectorAll('.input-bar, .novel-input-bar'));
+            inputBars.filter(bar => !next.includes(bar)).forEach(bar => resizeObserver?.unobserve(bar));
+            next.filter(bar => !inputBars.includes(bar)).forEach(bar => resizeObserver?.observe(bar));
+            inputBars = next;
+            place();
+            if (view.getAnimations?.().some(animation => animation.playState === 'running')) schedulePlace();
+        });
+    }
+    // Observe the app only: moving the body-level ball cannot feed back into this observer.
+    new MutationObserver(records => {
+        if (records.some(r => r.type === 'attributes'
+            ? inputBars.some(bar => r.target === bar || r.target.contains(bar))
+            : [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1 && (n.matches('.input-bar, .novel-input-bar') || n.querySelector('.input-bar, .novel-input-bar'))))) schedulePlace();
+    }).observe(view, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    resizeObserver?.observe(view);
+    view.addEventListener('transitionrun', schedulePlace);
+    view.addEventListener('transitionend', schedulePlace);
+    window.addEventListener('resize', schedulePlace);
+    window.visualViewport?.addEventListener('resize', schedulePlace);
+    window.visualViewport?.addEventListener('scroll', schedulePlace);
+    schedulePlace();
     place();
 })();
 </script>

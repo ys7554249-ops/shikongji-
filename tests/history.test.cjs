@@ -53,14 +53,16 @@ test('自动摘要保留并发消息和手写记忆，进度与原文可重开�
   assert.doesNotMatch(body,/记录41号/);
 });
 
-test('线下历史正文保留中英文引号并高亮，玩家和角色保持相同纯文本流', async t => {
+test('线下历史保留引号高亮和无气泡正文，仅玩家显示头像', async t => {
   const {w, $, all} = await prepare(t, [
     msg('他说：“等我。”\nShe said, "Stay here."\n[旁白: 他轻轻点头。', 'novel', 'other'),
     msg('我回答：\'好的。\'', 'novel', 'me'),
   ]);
   w.enterNovelMode();
   assert.equal(all('#novelBox .novel-entry > .novel-prose').length, 2);
-  assert.equal($('#novelBox .msg-ava, #novelBox .novel-msg-name, #novelBox .msg-bubble, #novelBox .ts-me-bubble, #novelBox .ts-other-bubble'), null);
+  assert.equal($('#novelBox .novel-entry:not(.me) img'), null);
+  assert.equal(all('#novelBox .me .novel-player-avatar').length, 1);
+  assert.equal($('#novelBox .novel-msg-name, #novelBox .msg-bubble, #novelBox .ts-me-bubble, #novelBox .ts-other-bubble'), null);
   for (const prose of all('#novelBox .novel-prose')) {
     const style = w.getComputedStyle(prose);
     assert.equal(style.textAlign, 'left');
