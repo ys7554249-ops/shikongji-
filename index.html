@@ -4404,14 +4404,29 @@ window.enterNovelMode = function() {
     if (_originalEnterNovelMode) _originalEnterNovelMode.apply(this, arguments);
 };
 
+// Remove only wrappers belonging to an image command; leave prose punctuation intact.
+window.extractImageCommands = function(rawText, keepCommands = false) {
+    const command = String.raw`\\?\[IMAGE:\s*([\s\S]*?)(?:\\?\]|$)`;
+    const wholeCommand = new RegExp('^' + command + '$', 'i');
+    let text = String(rawText || '').replace(/^([ \t]*)(`{3,})[^\S\r\n]*[\w-]*[^\S\r\n]*\r?\n([\s\S]*?)\r?\n\1\2[ \t]*$/gm,
+        (full, indent, fence, body) => wholeCommand.test(body.trim()) ? body.trim() : full);
+    text = text.replace(/(`+)([^`\n]+)\1/g,
+        (full, ticks, body) => wholeCommand.test(body.trim()) ? body.trim() : full);
+    const prompts = [];
+    text = text.replace(new RegExp(command, 'ig'), (full, prompt) => {
+        prompts.push(prompt.trim());
+        return keepCommands ? '[IMAGE: ' + prompt.trim() + ']' : '';
+    });
+    return {text: text.trim(), prompts};
+};
+
 // 线下叙事排版：把一条回复拆成旁白 / 动作 / 台词的沉浸式段落
 window.novelParagraphHtml = function(rawText) {
     const esc = s => String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    let text = String(rawText || '')
+    let text = window.extractImageCommands(rawText).text
         .replace(/^\s*\d{1,2}"\s*$/gm, '')
-        .replace(/\[IMAGE:\s*[\s\S]*?(?:\]|$)/ig, '')
         .replace(/\[状态心声[:：][\s\S]*?(?:\]|$)/ig, '')
         .trim();
     if (!text) return '';
@@ -15296,7 +15311,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
         }
  else if (reqMode === 'novel') {
             if (imgSet.toggle) {
-                messages[0].content += `\n\n【线下动态CG引擎启动】：你必须在每次回复的最末尾，另起一行加上 \`[IMAGE: 纯英文画面描述]\`！提示词要精准描绘你此刻的动作、神态和背景环境，呈现出韩漫或乙女游戏高级CG般的画质。绝对不能漏掉这个标签！`;
+                messages[0].content += `\n\n【线下动态CG引擎启动】：你必须在每次回复的最末尾，另起一行输出纯文本标签 [IMAGE: 纯英文画面描述]。方括号直接书写，标签外不加反斜杠、反引号、代码围栏、Markdown 图片语法或分隔标点。提示词要精准描绘你此刻的动作、神态和背景环境，呈现出韩漫或乙女游戏高级CG般的画质。绝对不能漏掉这个标签！`;
             }
         }
 
@@ -15411,6 +15426,7 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     (_,label)=>'[STICKER: '+label.replace(/\.(?:gif|webp|png|jpe?g)$/i,'')+']')
                   .replace(/^[ \t]*\[(?:发送了表情|发了一个表情包)[:：]([^\]\r\n]+)\][ \t]*$/gm,'[STICKER: $1]');
             }
+            replyText = window.extractImageCommands(replyText, true).text;
             let specialBlocks = [];
             // 把状态心声加入防爆保护名单，防止被句号切碎！
             replyText = replyText.replace(/\[(GAME|HTML|VOICE|语音|录音|译|CARD|IMAGE|微信转账|GIFT|状态心声|心声|STICKER)[:：\s]*[\s\S]*?(?:\]|$)/gi, match => {
@@ -15524,11 +15540,11 @@ else if (m.type === 'redpacket' || m.type === 'group_rp') {
                     }
                 }
 
-                let imgMatch = textContent.match(/\[IMAGE:\s*([\s\S]*?)(?:\]|$)/i);
-                if (imgMatch) {
-                    textContent = textContent.replace(imgMatch[0], '').trim();
+                const imageCommands = window.extractImageCommands(textContent);
+                if (imageCommands.prompts.length) {
+                    textContent = imageCommands.text;
                     let spk = s.type === 'group' ? currentSpeaker : undefined; 
-                    if(window.generateAndSendImage) setTimeout(() => scope.valid() && window.generateAndSendImage(s, imgMatch[1], spk, scope), 100);
+                    if(window.generateAndSendImage) setTimeout(() => scope.valid() && window.generateAndSendImage(s, imageCommands.prompts[0], spk, scope), 100);
                 }
                 
                 let gameMatch = textContent.match(/\[(GAME|HTML)[:：\s]*([\s\S]*?)(?:\]|$)/i);
